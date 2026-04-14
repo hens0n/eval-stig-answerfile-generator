@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<STIGComments Name="Win10STIG">
+  <Vuln ID="V-220697">
+    <AnswerKey Name="DEFAULT">
+      <Answer Index="1" ExpectedStatus="NF">
+        <ValidationCode></ValidationCode>
+        <ValidTrueStatus>NF</ValidTrueStatus>
+        <ValidTrueComment>DoD PKI certificates deployed and verified via GPO.</ValidTrueComment>
+        <ValidFalseStatus></ValidFalseStatus>
+        <ValidFalseComment></ValidFalseComment>
+      </Answer>
+    </AnswerKey>
+  </Vuln>
+  <Vuln ID="V-220698">
+    <AnswerKey Name="DEFAULT">
+      <Answer Index="1" ExpectedStatus="O">
+        <ValidationCode></ValidationCode>
+        <ValidTrueStatus>O</ValidTrueStatus>
+        <ValidTrueComment>Reboot scheduled during next maintenance window. WSUS shows patches downloaded and pending reboot.</ValidTrueComment>
+        <ValidFalseStatus></ValidFalseStatus>
+        <ValidFalseComment></ValidFalseComment>
+      </Answer>
+    </AnswerKey>
+  </Vuln>
+  <Vuln ID="V-220699">
+    <AnswerKey Name="DEFAULT">
+      <Answer Index="1" ExpectedStatus="NF">
+        <ValidationCode></ValidationCode>
+        <ValidTrueStatus>NF</ValidTrueStatus>
+        <ValidTrueComment>All local volumes are NTFS formatted.</ValidTrueComment>
+        <ValidFalseStatus></ValidFalseStatus>
+        <ValidFalseComment></ValidFalseComment>
+      </Answer>
+    </AnswerKey>
+  </Vuln>
+  <Vuln ID="V-220700">
+    <AnswerKey Name="DEFAULT">
+      <Answer Index="1" ExpectedStatus="NA">
+        <ValidationCode></ValidationCode>
+        <ValidTrueStatus>NA</ValidTrueStatus>
+        <ValidTrueComment>This system is a shared workstation in a SCIF with no audio hardware.</ValidTrueComment>
+        <ValidFalseStatus></ValidFalseStatus>
+        <ValidFalseComment></ValidFalseComment>
+      </Answer>
+    </AnswerKey>
+  </Vuln>
+  <Vuln ID="V-220701">
+    <AnswerKey Name="DEFAULT">
+      <Answer Index="1" ExpectedStatus="NR">
+        <ValidationCode></ValidationCode>
+        <ValidTrueStatus>NR</ValidTrueStatus>
+        <ValidTrueComment>Requires manual verification of all local user accounts.</ValidTrueComment>
+        <ValidFalseStatus></ValidFalseStatus>
+        <ValidFalseComment></ValidFalseComment>
+      </Answer>
+    </AnswerKey>
+  </Vuln>
+</STIGComments>

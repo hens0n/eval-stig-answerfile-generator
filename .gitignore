@@ -1,0 +1,14 @@
+# macOS
+.DS_Store
+.playwright-mcp/
+.playwright-cli/
+
+# Build output
+dist/
+
+# Editor files
+*.swp
+*.swo
+*~
+.vscode/
+.idea/

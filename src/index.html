@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Eval-STIG Answer File Generator</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- Import Screen -->
+  <div id="import-screen" class="screen active">
+    <h1 class="import-title">Eval-STIG Answer File Generator</h1>
+    <p class="import-subtitle">Create or edit DISA Evaluate-STIG answer files</p>
+    <div class="import-cards">
+      <div class="import-card" id="btn-import-ckl" role="button" tabindex="0" aria-label="Import a CKL file">
+        <div class="card-icon">&#128196;</div>
+        <div class="card-label">New from CKL</div>
+        <div class="card-hint">.ckl file</div>
+      </div>
+      <div class="import-card" id="btn-import-cklb" role="button" tabindex="0" aria-label="Import a CKLB file">
+        <div class="card-icon">&#128196;</div>
+        <div class="card-label">New from CKLB</div>
+        <div class="card-hint">.cklb file</div>
+      </div>
+      <div class="import-card" id="btn-import-answer" role="button" tabindex="0" aria-label="Import an existing answer XML file">
+        <div class="card-icon">&#128221;</div>
+        <div class="card-label">Edit Existing</div>
+        <div class="card-hint">.xml answer file</div>
+      </div>
+    </div>
+    <div id="import-error" class="import-error"></div>
+    <input type="file" id="file-input-ckl" accept=".ckl" hidden>
+    <input type="file" id="file-input-cklb" accept=".cklb" hidden>
+    <input type="file" id="file-input-answer" accept=".xml" hidden>
+    <div class="privacy-notice">
+      <p><strong>Data Handling Notice:</strong> This tool processes all data locally within the browser session. No information is transmitted, stored, or persisted beyond the current session. No data is written to disk, local storage, cookies, or any external system. All data is purged from memory upon closing or navigating away from this page. This tool operates in accordance with NIST SP 800-53 Rev. 5 controls for information handling, including SC-28 (Protection of Information at Rest), SC-8 (Transmission Confidentiality and Integrity), and MP-6 (Media Sanitization) &mdash; no residual data remains after session termination.</p>
+    </div>
+    <div class="repo-link">
+      <a href="https://github.com/hens0n/eval-stig-answerfile-generator" target="_blank" rel="noopener noreferrer">hens0n/eval-stig-answerfile-generator</a>
+    </div>
+  </div>
+
+  <!-- Editor Screen -->
+  <div id="editor-screen" class="screen">
+
+    <!-- Toolbar -->
+    <div class="toolbar">
+      <div class="toolbar-top">
+        <button id="btn-back" class="btn-back" title="Back to import">&larr; Back</button>
+        <span id="stig-name" class="stig-name"></span>
+        <div class="shortname-group">
+          <label class="shortname-label" for="stig-shortname">ShortName:</label>
+          <input type="text" id="stig-shortname" class="shortname-input" placeholder="e.g. WinServer2022" title="Must match Evaluate-STIG ShortName (-ListSupportedProducts)">
+          <span class="shortname-hint">Verify with -ListSupportedProducts</span>
+        </div>
+      </div>
+      <div class="toolbar-filters">
+        <div class="filter-group">
+          <span class="filter-label">Status:</span>
+          <button class="pill active" data-filter-status="all">All <span id="count-all">0</span></button>
+          <button class="pill pill-open" data-filter-status="Open">Open <span id="count-open">0</span></button>
+          <button class="pill pill-naf" data-filter-status="NotAFinding">NaF <span id="count-naf">0</span></button>
+          <button class="pill pill-na" data-filter-status="Not_Applicable">N/A <span id="count-na">0</span></button>
+          <button class="pill pill-nr" data-filter-status="Not_Reviewed">NR <span id="count-nr">0</span></button>
+        </div>
+        <div class="filter-group">
+          <span class="filter-label">Severity:</span>
+          <button class="pill pill-cat1" data-filter-severity="high">CAT I</button>
+          <button class="pill pill-cat2" data-filter-severity="medium">CAT II</button>
+          <button class="pill pill-cat3" data-filter-severity="low">CAT III</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Search Bar -->
+    <div class="search-bar">
+      <input type="text" id="search-input" placeholder="Search by Vuln ID, Rule ID, STIG ID, title, or description...">
+    </div>
+
+    <!-- Split Panel -->
+    <div class="split-panel">
+
+      <!-- Left Panel: Item List -->
+      <div class="panel-left">
+        <div class="select-toolbar">
+          <label class="select-all-label">
+            <input type="checkbox" id="select-all-checkbox"> Select All
+          </label>
+          <button id="btn-select-filtered" class="btn-small">Select Filtered</button>
+          <button id="btn-select-none" class="btn-small">Select None</button>
+        </div>
+        <div id="item-list" class="item-list" aria-live="polite"></div>
+      </div>
+
+      <!-- Right Panel: Detail -->
+      <div class="panel-right">
+        <div id="detail-placeholder" class="detail-placeholder">
+          <p>Select a vulnerability from the list to view details.</p>
+        </div>
+        <div id="detail-editor" class="detail-editor" hidden>
+          <div class="detail-header">
+            <span id="detail-vuln-id" class="detail-vuln-id"></span>
+            <span id="detail-ids" class="detail-ids"></span>
+          </div>
+          <h2 id="detail-title" class="detail-title"></h2>
+
+          <details class="detail-section">
+            <summary>Check Text</summary>
+            <pre id="detail-check-text" class="detail-preformatted"></pre>
+          </details>
+
+          <details class="detail-section">
+            <summary>Fix Text</summary>
+            <pre id="detail-fix-text" class="detail-preformatted"></pre>
+          </details>
+
+          <div class="detail-section">
+            <label class="detail-label">Expected Status <span class="detail-hint">(what the scan will produce)</span></label>
+            <div id="expected-status-buttons" class="status-buttons">
+              <button class="status-btn status-naf" data-expected-status="NotAFinding">Not a Finding</button>
+              <button class="status-btn status-open" data-expected-status="Open">Open</button>
+              <button class="status-btn status-na" data-expected-status="Not_Applicable">Not Applicable</button>
+              <button class="status-btn status-nr" data-expected-status="Not_Reviewed">Not Reviewed</button>
+            </div>
+          </div>
+
+          <div class="detail-section">
+            <label class="detail-label">Override Status <span class="detail-hint">(what to set it to)</span></label>
+            <div id="status-buttons" class="status-buttons">
+              <button class="status-btn status-naf" data-status="NotAFinding">Not a Finding</button>
+              <button class="status-btn status-open" data-status="Open">Open</button>
+              <button class="status-btn status-na" data-status="Not_Applicable">Not Applicable</button>
+              <button class="status-btn status-nr" data-status="Not_Reviewed">Not Reviewed</button>
+            </div>
+          </div>
+
+          <div class="detail-section">
+            <label class="detail-label" for="detail-comment">Comment</label>
+            <textarea id="detail-comment" class="detail-textarea" rows="4" placeholder="Enter comment..."></textarea>
+          </div>
+
+
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Bar -->
+    <div class="bottom-bar">
+      <div id="progress-summary" class="progress-summary"></div>
+      <div class="bottom-actions">
+        <button id="btn-bulk-status" class="btn-action">Bulk Status</button>
+        <button id="btn-copy-xml" class="btn-action btn-copy">Copy to Clipboard</button>
+        <button id="btn-show-xml" class="btn-action btn-show">Show XML</button>
+        <button id="btn-download" class="btn-action btn-primary">Download Answer File</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bulk Status Modal -->
+  <div id="bulk-modal" class="modal" hidden>
+    <div class="modal-overlay"></div>
+    <div class="modal-content">
+      <h3>Set Bulk Status</h3>
+      <p class="modal-hint">Apply status to all selected items in the current filter.</p>
+      <div class="modal-buttons">
+        <button class="status-btn status-naf" data-bulk-status="NotAFinding">Not a Finding</button>
+        <button class="status-btn status-open" data-bulk-status="Open">Open</button>
+        <button class="status-btn status-na" data-bulk-status="Not_Applicable">Not Applicable</button>
+        <button class="status-btn status-nr" data-bulk-status="Not_Reviewed">Not Reviewed</button>
+      </div>
+      <button id="btn-bulk-cancel" class="btn-cancel">Cancel</button>
+    </div>
+  </div>
+
+  <!-- XML Output Modal -->
+  <div id="xml-modal" class="modal" hidden>
+    <div class="modal-overlay"></div>
+    <div class="modal-content modal-content-wide">
+      <h3>Answer File XML</h3>
+      <p class="modal-hint">Save as: <strong id="xml-filename"></strong></p>
+      <p class="modal-hint">Select All (Ctrl+A) and Copy (Ctrl+C), then paste into a text editor and save with the filename above</p>
+      <textarea id="xml-output" class="xml-output-textarea" readonly></textarea>
+      <div class="xml-modal-actions">
+        <button id="btn-xml-copy" class="btn-action btn-copy">Copy to Clipboard</button>
+        <button id="btn-xml-select" class="btn-action">Select All</button>
+        <button id="btn-xml-close" class="btn-cancel">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script src="parser-ckl.js"></script>
+  <script src="parser-cklb.js"></script>
+  <script src="parser-answer.js"></script>
+  <script src="exporter.js"></script>
+  <script src="ui.js"></script>
+</body>
+</html>
