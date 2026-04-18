@@ -331,7 +331,22 @@
     if (App.state.activeItemIndex < 0) return;
     var item = App.state.items[App.state.activeItemIndex];
     if (!item) return;
+    var before = item.selected;
     item.comment = detailComment.value;
+    autoSelectIfModified(item);
+    if (item.selected !== before) {
+      renderItemList();
+      updateProgressSummary();
+    }
+  }
+
+  // Auto-select items whose editable fields diverge from the loaded checklist values.
+  function autoSelectIfModified(item) {
+    if (item.status !== item.originalStatus
+        || item.expectedStatus !== item.originalExpectedStatus
+        || item.comment !== item.originalComment) {
+      item.selected = true;
+    }
   }
 
   // --- Expected status buttons ---
@@ -342,10 +357,18 @@
     if (App.state.activeItemIndex < 0) return;
     var item = App.state.items[App.state.activeItemIndex];
     item.expectedStatus = newStatus;
+    autoSelectIfModified(item);
 
     var btns = expectedStatusButtons.querySelectorAll('[data-expected-status]');
     for (var i = 0; i < btns.length; i++) {
       btns[i].classList.toggle('active', btns[i].getAttribute('data-expected-status') === newStatus);
+    }
+
+    renderItemList();
+    updateProgressSummary();
+    var rows = itemListEl.querySelectorAll('.item-row');
+    for (var j = 0; j < rows.length; j++) {
+      rows[j].classList.toggle('active', parseInt(rows[j].getAttribute('data-index'), 10) === App.state.activeItemIndex);
     }
   });
 
@@ -357,6 +380,7 @@
     if (App.state.activeItemIndex < 0) return;
     var item = App.state.items[App.state.activeItemIndex];
     item.status = newStatus;
+    autoSelectIfModified(item);
 
     var btns = statusButtons.querySelectorAll('[data-status]');
     for (var i = 0; i < btns.length; i++) {

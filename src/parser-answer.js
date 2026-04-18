@@ -45,7 +45,7 @@ window.parseAnswerXML = function(xmlString, fileName) {
       expectedStatus: normalizeStatus(expectedStatus),
       status:         normalizeStatus(overrideStatus || expectedStatus),
       comment:        comment,
-      selected:       true
+      selected:       false
     });
   });
 

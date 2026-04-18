@@ -21,6 +21,9 @@
     state.sourceFile = parsed.sourceFile || '';
     state.sourceType = parsed.sourceType || '';
     state.items = (parsed.items || []).map(function (item, i) {
+      var expectedStatus = item.expectedStatus || item.status || 'Not_Reviewed';
+      var status = item.status || 'Not_Reviewed';
+      var comment = item.comment || '';
       return {
         index: i,
         vulnId: item.vulnId || '',
@@ -31,10 +34,13 @@
         description: item.description || '',
         checkText: item.checkText || '',
         fixText: item.fixText || '',
-        expectedStatus: item.expectedStatus || item.status || 'Not_Reviewed',
-        status: item.status || 'Not_Reviewed',
-        comment: item.comment || '',
-        selected: item.selected !== undefined ? item.selected : true
+        expectedStatus: expectedStatus,
+        status: status,
+        comment: comment,
+        originalExpectedStatus: expectedStatus,
+        originalStatus: status,
+        originalComment: comment,
+        selected: item.selected !== undefined ? item.selected : false
       };
     });
     state.activeItemIndex = -1;

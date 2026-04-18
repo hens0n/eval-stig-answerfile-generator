@@ -63,7 +63,7 @@ window.parseCKLB = function(jsonString, fileName) {
       fixText:     rule.fix_text                              || '',
       status:      normalizeStatus(rule.status),
       comment:     rule.comments                              || '',
-      selected:    true
+      selected:    false
     };
   });
 

@@ -115,7 +115,7 @@ window.parseCKL = function(xmlString, fileName) {
         fixText:     sd['Fix_Text']      || '',
         status:      normalizeStatus(rawStatus),
         comment:     childText(vuln, 'COMMENTS'),
-        selected:    true
+        selected:    false
       });
     });
   });
