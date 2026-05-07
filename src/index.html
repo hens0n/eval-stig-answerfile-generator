@@ -12,6 +12,7 @@
   <div id="import-screen" class="screen active">
     <h1 class="import-title">Eval-STIG Answer File Generator</h1>
     <p class="import-subtitle">Create or edit DISA Evaluate-STIG answer files</p>
+    <p class="app-version">v0.2.0 &mdash; finding-details</p>
     <div class="import-cards">
       <div class="import-card" id="btn-import-ckl" role="button" tabindex="0" aria-label="Import a CKL file">
         <div class="card-icon">&#128196;</div>
@@ -49,6 +50,7 @@
       <div class="toolbar-top">
         <button id="btn-back" class="btn-back" title="Back to import">&larr; Back</button>
         <span id="stig-name" class="stig-name"></span>
+        <span class="app-version-badge">v0.2.0</span>
         <div class="shortname-group">
           <label class="shortname-label" for="stig-shortname">ShortName:</label>
           <input type="text" id="stig-shortname" class="shortname-input" placeholder="e.g. WinServer2022" title="Must match Evaluate-STIG ShortName (-ListSupportedProducts)">
@@ -113,6 +115,11 @@
           <details class="detail-section">
             <summary>Fix Text</summary>
             <pre id="detail-fix-text" class="detail-preformatted"></pre>
+          </details>
+
+          <details id="detail-finding-section" class="detail-section" open>
+            <summary>Finding Details <span class="detail-hint">(read-only, from imported file)</span></summary>
+            <pre id="detail-finding-details" class="detail-preformatted"></pre>
           </details>
 
           <div class="detail-section">

@@ -34,6 +34,7 @@
         description: item.description || '',
         checkText: item.checkText || '',
         fixText: item.fixText || '',
+        findingDetails: item.findingDetails || '',
         expectedStatus: expectedStatus,
         status: status,
         comment: comment,

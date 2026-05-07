@@ -25,6 +25,8 @@
   var detailTitle = document.getElementById('detail-title');
   var detailCheckText = document.getElementById('detail-check-text');
   var detailFixText = document.getElementById('detail-fix-text');
+  var detailFindingDetails = document.getElementById('detail-finding-details');
+  var detailFindingSection = document.getElementById('detail-finding-section');
   var expectedStatusButtons = document.getElementById('expected-status-buttons');
   var statusButtons = document.getElementById('status-buttons');
   var stigShortname = document.getElementById('stig-shortname');
@@ -305,6 +307,8 @@
     detailTitle.textContent = item.title;
     detailCheckText.textContent = item.checkText;
     detailFixText.textContent = item.fixText;
+    detailFindingDetails.textContent = item.findingDetails || '(none)';
+    detailFindingSection.hidden = !item.findingDetails;
     detailComment.value = item.comment;
 
     // Update expected status button active states
