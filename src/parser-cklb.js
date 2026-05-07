@@ -61,6 +61,7 @@ window.parseCKLB = function(jsonString, fileName) {
       description: rule.vuln_discuss || rule.discussion       || '',
       checkText:   rule.check_content                         || '',
       fixText:     rule.fix_text                              || '',
+      findingDetails: rule.finding_details                    || '',
       status:      normalizeStatus(rule.status),
       comment:     rule.comments                              || '',
       selected:    false

@@ -113,6 +113,7 @@ window.parseCKL = function(xmlString, fileName) {
         description: sd['Vuln_Discuss']  || '',
         checkText:   sd['Check_Content'] || '',
         fixText:     sd['Fix_Text']      || '',
+        findingDetails: childText(vuln, 'FINDING_DETAILS'),
         status:      normalizeStatus(rawStatus),
         comment:     childText(vuln, 'COMMENTS'),
         selected:    false
