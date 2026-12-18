@@ -71,7 +71,7 @@ The source code is organized as separate HTML, CSS, and JavaScript modules in `s
 
 Output: `dist/eval-stig-answer.html`
 
-During development, open [src/index.html](/Users/jacobhenson/github/eval-stig-answerfile-generator/src/index.html) directly for quick iteration, then run `./build.sh` before publishing or sharing the bundled version.
+During development, open `src/index.html` directly for quick iteration, then run `./build.sh` before publishing or sharing the bundled version.
 
 ### Project Structure
 

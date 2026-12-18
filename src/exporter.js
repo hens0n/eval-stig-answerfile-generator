@@ -66,8 +66,7 @@ window.generateAnswerXML = function () {
 window.exportAnswerXML = function () {
   var xmlString = window.generateAnswerXML();
   if (!xmlString) {
-    alert('No items selected for export.');
-    return;
+    return null;
   }
 
   var blob = new Blob([xmlString], { type: 'application/xml' });
@@ -84,4 +83,6 @@ window.exportAnswerXML = function () {
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+
+  return fileName;
 };
