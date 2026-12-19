@@ -17,6 +17,11 @@
   var metaSource = document.getElementById('meta-source');
   var metaRelease = document.getElementById('meta-release');
   var metaVisible = document.getElementById('meta-visible');
+  var metaReference = document.getElementById('meta-reference');
+  var stigPickerGroup = document.getElementById('stig-picker-group');
+  var stigPicker = document.getElementById('stig-picker');
+  var btnLoadReference = document.getElementById('btn-load-reference');
+  var fileInputReference = document.getElementById('file-input-reference');
   var searchInput = document.getElementById('search-input');
   var btnClearSearch = document.getElementById('btn-clear-search');
   var searchSummary = document.getElementById('search-summary');
@@ -46,6 +51,12 @@
   var btnShowXml = document.getElementById('btn-show-xml');
   var btnDownload = document.getElementById('btn-download');
   var bulkModal = document.getElementById('bulk-modal');
+  var bulkExpectedStatus = document.getElementById('bulk-expected-status');
+  var bulkOverrideStatus = document.getElementById('bulk-override-status');
+  var bulkCommentMode = document.getElementById('bulk-comment-mode');
+  var bulkCommentGroup = document.getElementById('bulk-comment-group');
+  var bulkCommentText = document.getElementById('bulk-comment-text');
+  var btnBulkApply = document.getElementById('btn-bulk-apply');
   var btnBulkCancel = document.getElementById('btn-bulk-cancel');
   var xmlModal = document.getElementById('xml-modal');
   var xmlOutput = document.getElementById('xml-output');
@@ -55,8 +66,9 @@
   var importButtons = [btnImportCkl, btnImportCklb, btnImportAnswer];
   var statusPills = document.querySelectorAll('[data-filter-status]');
   var severityPills = document.querySelectorAll('[data-filter-severity]');
-  var bulkButtons = bulkModal.querySelectorAll('[data-bulk-status]');
+  var qaPills = document.querySelectorAll('[data-filter-qa]');
   var noticeTimer = null;
+  var searchDebounceTimer = null;
   var lastFocusedBeforeBulkModal = null;
   var lastFocusedBeforeXmlModal = null;
 
@@ -232,6 +244,31 @@
     document.getElementById('count-naf').textContent = counts.NotAFinding;
     document.getElementById('count-na').textContent = counts.Not_Applicable;
     document.getElementById('count-nr').textContent = counts.Not_Reviewed;
+
+    var qaCounts = App.getQaCounts();
+    document.getElementById('count-qa-selected').textContent = qaCounts.selected;
+    document.getElementById('count-qa-modified').textContent = qaCounts.modified;
+    document.getElementById('count-qa-override').textContent = qaCounts.override;
+    document.getElementById('count-qa-nocomment').textContent = qaCounts.noComment;
+  }
+
+  function updateStigPicker() {
+    var list = App.state.stigList || [];
+    if (list.length <= 1) {
+      stigPickerGroup.hidden = true;
+      stigPicker.textContent = '';
+      return;
+    }
+
+    stigPicker.textContent = '';
+    for (var i = 0; i < list.length; i++) {
+      var option = document.createElement('option');
+      option.value = String(list[i].index);
+      option.textContent = list[i].name + ' (' + list[i].ruleCount + ')';
+      option.selected = list[i].index === App.state.activeStigIndex;
+      stigPicker.appendChild(option);
+    }
+    stigPickerGroup.hidden = false;
   }
 
   function updateToolbarMeta() {
@@ -251,12 +288,27 @@
       metaRelease.hidden = true;
       metaRelease.textContent = '';
     }
+
+    var isAnswerXml = App.state.sourceType === 'answer' || App.state.sourceType === 'answer-xml';
+    btnLoadReference.hidden = !isAnswerXml;
+    btnLoadReference.textContent = App.state.referenceFile ? 'Replace Reference CKL/CKLB' : 'Load Reference CKL/CKLB';
+    if (App.state.referenceFile) {
+      metaReference.hidden = false;
+      metaReference.textContent = 'Ref: ' + App.state.referenceFile;
+    } else {
+      metaReference.hidden = true;
+      metaReference.textContent = '';
+    }
+
+    updateStigPicker();
   }
 
   function updateSearchSummary() {
     var filtered = App.getFilteredItems();
     var query = App.state.searchQuery.trim();
-    var filterCount = (App.state.filterStatus !== 'all' ? 1 : 0) + (App.state.filterSeverity ? 1 : 0);
+    var filterCount = (App.state.filterStatus !== 'all' ? 1 : 0)
+      + (App.state.filterSeverity ? 1 : 0)
+      + (App.state.filterQa !== 'all' ? 1 : 0);
 
     btnClearSearch.hidden = !query;
     btnClearSearch.disabled = !query;
@@ -321,7 +373,7 @@
     var visibleSelected = countSelected(filtered);
 
     btnBulkStatus.disabled = visibleSelected === 0;
-    btnBulkStatus.textContent = visibleSelected > 0 ? 'Bulk Status (' + visibleSelected + ')' : 'Bulk Status';
+    btnBulkStatus.textContent = visibleSelected > 0 ? 'Bulk Edit (' + visibleSelected + ')' : 'Bulk Edit';
 
     btnCopyXml.disabled = selected.total === 0;
     btnShowXml.disabled = selected.total === 0;
@@ -339,6 +391,30 @@
     selectAllCheckbox.checked = summary.allSelected;
     selectAllCheckbox.indeterminate = summary.partiallySelected;
     selectAllCheckbox.disabled = summary.total === 0;
+  }
+
+  function appendRowIndicators(topEl, item) {
+    if (App.isItemOverride(item)) {
+      var ovr = document.createElement('span');
+      ovr.className = 'item-badge badge-ovr';
+      ovr.title = 'Expected ' + App.statusLabel(item.expectedStatus) + ' -> Override ' + App.statusLabel(item.status);
+      ovr.textContent = 'OVR';
+      topEl.appendChild(ovr);
+    }
+    if (App.isItemModified(item)) {
+      var mod = document.createElement('span');
+      mod.className = 'item-badge badge-mod';
+      mod.title = 'Modified from imported value';
+      mod.textContent = 'MOD';
+      topEl.appendChild(mod);
+    }
+    if (item.selected && App.isItemMissingComment(item)) {
+      var nc = document.createElement('span');
+      nc.className = 'item-badge badge-no-comment';
+      nc.title = 'Selected item has no comment';
+      nc.textContent = 'No comment';
+      topEl.appendChild(nc);
+    }
   }
 
   function renderItemList() {
@@ -366,6 +442,7 @@
       return;
     }
 
+    var fragment = document.createDocumentFragment();
     for (var i = 0; i < filtered.length; i++) {
       var item = filtered[i];
       var row = document.createElement('div');
@@ -388,14 +465,6 @@
       checkbox.checked = item.selected;
       checkbox.setAttribute('aria-label', 'Select ' + (item.vulnId || item.title || 'item'));
 
-      (function (itm) {
-        checkbox.addEventListener('change', function (e) {
-          e.stopPropagation();
-          itm.selected = checkbox.checked;
-          refreshEditor();
-        });
-      })(item);
-
       var content = document.createElement('div');
       content.className = 'item-content';
 
@@ -412,6 +481,7 @@
 
       top.appendChild(vulnSpan);
       top.appendChild(badge);
+      appendRowIndicators(top, item);
 
       var meta = document.createElement('div');
       meta.className = 'item-meta';
@@ -427,28 +497,10 @@
 
       row.appendChild(checkbox);
       row.appendChild(content);
-
-      (function (index) {
-        row.addEventListener('click', function (e) {
-          if (e.target.tagName === 'INPUT') {
-            return;
-          }
-          selectItem(index);
-        });
-
-        row.addEventListener('keydown', function (e) {
-          if (e.target.tagName === 'INPUT') {
-            return;
-          }
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            selectItem(index);
-          }
-        });
-      })(item.index);
-
-      itemListEl.appendChild(row);
+      fragment.appendChild(row);
     }
+
+    itemListEl.appendChild(fragment);
 
     if (focusedRowIndex !== null) {
       var restoredRow = itemListEl.querySelector('.item-row[data-index="' + focusedRowIndex + '"]');
@@ -461,6 +513,26 @@
     }
 
     syncSelectionControls();
+  }
+
+  function updateRowIndicators(item) {
+    var activeRow = itemListEl.querySelector('.item-row[data-index="' + item.index + '"]');
+    if (!activeRow) {
+      return;
+    }
+    activeRow.classList.toggle('dimmed', !item.selected);
+    var rowCheckbox = activeRow.querySelector('.item-checkbox');
+    if (rowCheckbox) {
+      rowCheckbox.checked = item.selected;
+    }
+    var top = activeRow.querySelector('.item-top');
+    if (top) {
+      var oldFlags = top.querySelectorAll('.badge-mod, .badge-ovr, .badge-no-comment');
+      for (var i = 0; i < oldFlags.length; i++) {
+        top.removeChild(oldFlags[i]);
+      }
+      appendRowIndicators(top, item);
+    }
   }
 
   function refreshEditor() {
@@ -481,26 +553,21 @@
     if (!item) {
       return;
     }
-    var before = item.selected;
+    var beforeSelected = item.selected;
+    var beforeComment = item.comment;
     item.comment = detailComment.value;
     autoSelectIfModified(item);
-    if (item.selected !== before) {
-      if (options && options.preserveFocus) {
-        var activeRow = itemListEl.querySelector('.item-row[data-index="' + item.index + '"]');
-        if (activeRow) {
-          activeRow.classList.toggle('dimmed', !item.selected);
-          var rowCheckbox = activeRow.querySelector('.item-checkbox');
-          if (rowCheckbox) {
-            rowCheckbox.checked = item.selected;
-          }
-        }
+    if (options && options.preserveFocus) {
+      if (item.selected !== beforeSelected || item.comment !== beforeComment) {
+        updateRowIndicators(item);
+        updateCounts();
         syncSelectionControls();
         updateSelectionSummary();
         updateProgressSummary();
         updateActionStates();
-      } else {
-        refreshEditor();
       }
+    } else if (item.selected !== beforeSelected) {
+      refreshEditor();
     }
   }
 
@@ -550,11 +617,21 @@
     }
   }
 
+  function syncBulkCommentVisibility() {
+    var showText = bulkCommentMode.value !== 'keep';
+    bulkCommentGroup.hidden = !showText;
+  }
+
   function openBulkModal() {
     if (btnBulkStatus.disabled) {
-      showEditorNotice('Select at least one visible item before applying a bulk status.', 'warning');
+      showEditorNotice('Select at least one visible item before applying a bulk edit.', 'warning');
       return;
     }
+    bulkExpectedStatus.value = '';
+    bulkOverrideStatus.value = '';
+    bulkCommentMode.value = 'keep';
+    bulkCommentText.value = '';
+    syncBulkCommentVisibility();
     lastFocusedBeforeBulkModal = document.activeElement;
     bulkModal.hidden = false;
     var focusable = getFocusableElements(bulkModal);
@@ -568,6 +645,7 @@
       return;
     }
     bulkModal.hidden = true;
+    bulkCommentText.value = '';
     var target = lastFocusedBeforeBulkModal;
     lastFocusedBeforeBulkModal = null;
     if (shouldRestoreFocus !== false) {
@@ -603,7 +681,16 @@
     metaRelease.textContent = '';
     metaRelease.hidden = true;
     metaVisible.textContent = '';
+    metaReference.textContent = '';
+    metaReference.hidden = true;
+    stigPicker.textContent = '';
+    stigPickerGroup.hidden = true;
+    btnLoadReference.hidden = true;
     searchInput.value = '';
+    if (searchDebounceTimer) {
+      clearTimeout(searchDebounceTimer);
+      searchDebounceTimer = null;
+    }
     btnClearSearch.hidden = true;
     btnClearSearch.disabled = true;
     searchSummary.textContent = 'Press / to focus search';
@@ -700,6 +787,11 @@
       severityPills[j].classList.remove('active');
       severityPills[j].setAttribute('aria-pressed', 'false');
     }
+
+    for (var q = 0; q < qaPills.length; q++) {
+      qaPills[q].classList.remove('active');
+      qaPills[q].setAttribute('aria-pressed', 'false');
+    }
   }
 
   function enterEditor(message, tone) {
@@ -756,14 +848,18 @@
 
     reader.onload = function (e) {
       try {
-        var parsed = parserFn(e.target.result, file.name);
+        var rawText = e.target.result;
+        var parsed = parserFn(rawText, file.name, 0);
         parsed.sourceFile = file.name;
         parsed.sourceType = sourceType;
+        if (parsed.stigList && parsed.stigList.length > 1) {
+          parsed.rawSourceContent = rawText;
+        }
         App.loadData(parsed);
         var loadedMsg = 'Loaded ' + App.state.items.length + (App.state.items.length === 1 ? ' vulnerability' : ' vulnerabilities') + ' from ' + file.name + '.';
         var tone = 'success';
-        if (App.state.skippedStigNames.length > 0) {
-          loadedMsg += ' Warning: skipped ' + App.state.skippedStigNames.length + ' additional STIG(s) (' + App.state.skippedStigNames.join(', ') + '). Only the first STIG was loaded.';
+        if (App.state.stigList.length > 1) {
+          loadedMsg += ' This file contains ' + App.state.stigList.length + ' STIGs — use the STIG picker in the toolbar to switch.';
           tone = 'warning';
         }
         enterEditor(loadedMsg, tone);
@@ -926,6 +1022,117 @@
   handleFileImport(fileInputCklb, window.parseCKLB, 'cklb');
   handleFileImport(fileInputAnswer, window.parseAnswerXML, 'answer');
 
+  itemListEl.addEventListener('change', function (e) {
+    if (!e.target.classList || !e.target.classList.contains('item-checkbox')) {
+      return;
+    }
+    var row = e.target.closest('.item-row');
+    if (!row) {
+      return;
+    }
+    var item = App.state.items[parseInt(row.getAttribute('data-index'), 10)];
+    if (!item) {
+      return;
+    }
+    item.selected = e.target.checked;
+    refreshEditor();
+  });
+
+  itemListEl.addEventListener('click', function (e) {
+    if (e.target.tagName === 'INPUT') {
+      return;
+    }
+    var row = e.target.closest('.item-row');
+    if (!row || !row.hasAttribute('data-index')) {
+      return;
+    }
+    selectItem(parseInt(row.getAttribute('data-index'), 10));
+  });
+
+  itemListEl.addEventListener('keydown', function (e) {
+    if (e.target.tagName === 'INPUT' || e.key !== 'Enter') {
+      return;
+    }
+    var row = e.target.closest('.item-row');
+    if (!row || !row.hasAttribute('data-index')) {
+      return;
+    }
+    e.preventDefault();
+    selectItem(parseInt(row.getAttribute('data-index'), 10));
+  });
+
+  stigPicker.addEventListener('change', function () {
+    saveCurrentItem();
+    var targetIndex = parseInt(stigPicker.value, 10);
+    if (isNaN(targetIndex) || targetIndex === App.state.activeStigIndex) {
+      return;
+    }
+    if (App.hasUnsavedChanges() && !window.confirm('Discard unsaved edits and switch to the selected STIG?')) {
+      stigPicker.value = String(App.state.activeStigIndex);
+      return;
+    }
+    var raw = App.state.rawSourceContent;
+    var sourceFile = App.state.sourceFile;
+    var sourceType = App.state.sourceType;
+    var parserFn = sourceType === 'cklb' ? window.parseCKLB : window.parseCKL;
+    try {
+      var parsed = parserFn(raw, sourceFile, targetIndex);
+      parsed.sourceFile = sourceFile;
+      parsed.sourceType = sourceType;
+      parsed.rawSourceContent = raw;
+      App.loadData(parsed);
+      enterEditor('Switched to ' + App.state.stigName + ' (' + App.state.items.length + (App.state.items.length === 1 ? ' rule' : ' rules') + ').', 'success');
+    } catch (err) {
+      showEditorNotice('Error switching STIG: ' + err.message, 'warning');
+      stigPicker.value = String(App.state.activeStigIndex);
+    }
+  });
+
+  btnLoadReference.addEventListener('click', function () {
+    fileInputReference.value = '';
+    fileInputReference.click();
+  });
+
+  fileInputReference.addEventListener('change', function () {
+    var file = fileInputReference.files[0];
+    if (!file) {
+      return;
+    }
+    var lower = file.name.toLowerCase();
+    var parserFn = lower.endsWith('.cklb') ? window.parseCKLB : (lower.endsWith('.ckl') ? window.parseCKL : null);
+    if (!parserFn) {
+      showEditorNotice('Unsupported reference file type. Please choose a .ckl or .cklb file.', 'warning');
+      return;
+    }
+
+    var reader = new FileReader();
+    reader.onload = function (e) {
+      try {
+        var text = e.target.result;
+        var first = parserFn(text, file.name, 0);
+        var allItems = first.items.slice();
+        var totalStigs = first.stigList ? first.stigList.length : 1;
+        for (var idx = 1; idx < totalStigs; idx++) {
+          var next = parserFn(text, file.name, idx);
+          allItems = allItems.concat(next.items);
+        }
+        var result = App.mergeReferenceChecklist(allItems, file.name);
+        refreshEditor();
+        if (result.matched > 0) {
+          showEditorNotice('Enriched ' + result.matched + ' of ' + result.total + ' answer entries from ' + file.name + '.', 'success');
+        } else {
+          showEditorNotice('No matching Vuln IDs found in ' + file.name + '.', 'warning');
+        }
+      } catch (err) {
+        showEditorNotice('Error loading reference checklist: ' + err.message, 'warning');
+      }
+    };
+    reader.onerror = function () {
+      showEditorNotice('Error reading reference checklist file.', 'warning');
+    };
+    reader.readAsText(file);
+  });
+
   btnBack.addEventListener('click', function () {
     saveCurrentItem();
     if (App.hasUnsavedChanges() && !window.confirm('Discard unsaved edits and clear all loaded data from memory?')) {
@@ -984,13 +1191,46 @@
     })(severityPills[k]);
   }
 
+  for (var q = 0; q < qaPills.length; q++) {
+    (function (pill) {
+      pill.addEventListener('click', function () {
+        var qa = pill.getAttribute('data-filter-qa');
+        if (pill.classList.contains('active')) {
+          pill.classList.remove('active');
+          pill.setAttribute('aria-pressed', 'false');
+          App.state.filterQa = 'all';
+        } else {
+          for (var idx = 0; idx < qaPills.length; idx++) {
+            qaPills[idx].classList.remove('active');
+            qaPills[idx].setAttribute('aria-pressed', 'false');
+          }
+          pill.classList.add('active');
+          pill.setAttribute('aria-pressed', 'true');
+          App.state.filterQa = qa;
+        }
+        refreshEditor();
+      });
+    })(qaPills[q]);
+  }
+
   searchInput.addEventListener('input', function () {
-    App.state.searchQuery = searchInput.value;
-    refreshEditor();
+    var value = searchInput.value;
+    if (searchDebounceTimer) {
+      clearTimeout(searchDebounceTimer);
+    }
+    searchDebounceTimer = setTimeout(function () {
+      searchDebounceTimer = null;
+      App.state.searchQuery = value;
+      refreshEditor();
+    }, 120);
   });
 
   btnClearSearch.addEventListener('click', function () {
-    if (!searchInput.value) {
+    if (searchDebounceTimer) {
+      clearTimeout(searchDebounceTimer);
+      searchDebounceTimer = null;
+    }
+    if (!searchInput.value && !App.state.searchQuery) {
       return;
     }
     searchInput.value = '';
@@ -1046,6 +1286,8 @@
     refreshEditor();
   });
 
+  bulkCommentMode.addEventListener('change', syncBulkCommentVisibility);
+
   btnBulkStatus.addEventListener('click', openBulkModal);
   btnBulkCancel.addEventListener('click', function () {
     closeBulkModal();
@@ -1054,24 +1296,43 @@
     closeBulkModal();
   });
 
-  for (var m = 0; m < bulkButtons.length; m++) {
-    (function (button) {
-      button.addEventListener('click', function () {
-        var filtered = App.getFilteredItems();
-        var newStatus = button.getAttribute('data-bulk-status');
+  btnBulkApply.addEventListener('click', function () {
+    var newExpected = bulkExpectedStatus.value;
+    var newOverride = bulkOverrideStatus.value;
+    var commentMode = bulkCommentMode.value;
+    var commentValue = bulkCommentText.value;
 
-        for (var idx = 0; idx < filtered.length; idx++) {
-          if (filtered[idx].selected) {
-            filtered[idx].status = newStatus;
-          }
-        }
+    if (!newExpected && !newOverride && commentMode === 'keep') {
+      showEditorNotice('Choose at least one field to update in Bulk Edit.', 'warning');
+      return;
+    }
 
-        closeBulkModal();
-        refreshEditor();
-        showEditorNotice('Updated the status for selected visible items.', 'success');
-      });
-    })(bulkButtons[m]);
-  }
+    saveCurrentItem();
+    var filtered = App.getFilteredItems();
+    var updated = 0;
+    for (var idx = 0; idx < filtered.length; idx++) {
+      var item = filtered[idx];
+      if (!item.selected) {
+        continue;
+      }
+      if (newExpected) {
+        item.expectedStatus = newExpected;
+      }
+      if (newOverride) {
+        item.status = newOverride;
+      }
+      if (commentMode === 'replace') {
+        item.comment = commentValue;
+      } else if (commentMode === 'append' && commentValue) {
+        item.comment = item.comment ? (item.comment + '\n' + commentValue) : commentValue;
+      }
+      updated++;
+    }
+
+    closeBulkModal();
+    refreshEditor();
+    showEditorNotice('Updated ' + updated + (updated === 1 ? ' selected visible item.' : ' selected visible items.'), 'success');
+  });
 
   btnDownload.addEventListener('click', function () {
     saveCurrentItem();

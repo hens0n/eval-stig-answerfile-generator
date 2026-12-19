@@ -1,4 +1,4 @@
-window.parseCKL = function(xmlString, fileName) {
+window.parseCKL = function(xmlString, fileName, stigIndex) {
   // Parse XML via browser DOMParser
   const parser = new DOMParser();
   const doc = parser.parseFromString(xmlString, 'application/xml');
@@ -107,17 +107,35 @@ window.parseCKL = function(xmlString, fileName) {
     throw new Error('CKL file contains no iSTIG entries');
   }
 
-  // Parse only the first iSTIG so rules from other STIGs are not mixed under one ShortName
-  const firstIStig = iStigs[0];
-  const topInfo = getStigInfo(firstIStig);
-  const skippedStigNames = [];
-  for (let i = 1; i < iStigs.length; i++) {
+  const stigList = [];
+  for (let i = 0; i < iStigs.length; i++) {
     const info = getStigInfo(iStigs[i]);
-    skippedStigNames.push(info.stigName || info.stigShortName || ('STIG #' + (i + 1)));
+    stigList.push({
+      index: i,
+      name: info.stigName || info.stigShortName || ('STIG #' + (i + 1)),
+      shortName: info.stigShortName,
+      shortNameSource: info.stigShortNameSource,
+      releaseInfo: info.releaseInfo,
+      ruleCount: iStigs[i].querySelectorAll('VULN').length
+    });
+  }
+
+  const activeStigIndex = (typeof stigIndex === 'number' && stigIndex >= 0 && stigIndex < iStigs.length)
+    ? stigIndex
+    : 0;
+
+  // Parse only the selected iSTIG so rules from other STIGs are not mixed under one ShortName
+  const selectedIStig = iStigs[activeStigIndex];
+  const topInfo = stigList[activeStigIndex];
+  const skippedStigNames = [];
+  for (let i = 0; i < stigList.length; i++) {
+    if (i !== activeStigIndex) {
+      skippedStigNames.push(stigList[i].name);
+    }
   }
 
   const items = [];
-  const vulnEls = firstIStig.querySelectorAll('VULN');
+  const vulnEls = selectedIStig.querySelectorAll('VULN');
   vulnEls.forEach(function(vuln) {
     const sd = extractStigDataMap(vuln);
 
@@ -141,10 +159,12 @@ window.parseCKL = function(xmlString, fileName) {
   });
 
   return {
-    stigName:            topInfo.stigName,
-    stigShortName:       topInfo.stigShortName,
-    stigShortNameSource: topInfo.stigShortNameSource,
+    stigName:            topInfo.name,
+    stigShortName:       topInfo.shortName,
+    stigShortNameSource: topInfo.shortNameSource,
     releaseInfo:         topInfo.releaseInfo,
+    stigList:            stigList,
+    activeStigIndex:     activeStigIndex,
     skippedStigNames:    skippedStigNames,
     sourceFile:          fileName,
     sourceType:          'ckl',

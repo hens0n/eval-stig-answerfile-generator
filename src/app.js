@@ -9,13 +9,32 @@
     releaseInfo: '',
     sourceFile: '',
     sourceType: '',
+    referenceFile: '',
+    stigList: [],
+    activeStigIndex: 0,
+    rawSourceContent: '',
     skippedStigNames: [],
     items: [],
     activeItemIndex: -1,
     filterStatus: 'all',
     filterSeverity: null,
+    filterQa: 'all',
     searchQuery: ''
   };
+
+  function isItemModified(item) {
+    return item.status !== item.originalStatus
+      || item.expectedStatus !== item.originalExpectedStatus
+      || item.comment !== item.originalComment;
+  }
+
+  function isItemOverride(item) {
+    return item.expectedStatus !== item.status;
+  }
+
+  function isItemMissingComment(item) {
+    return !String(item.comment || '').trim();
+  }
 
   function loadData(parsed) {
     state.stigName = parsed.stigName || '';
@@ -25,6 +44,10 @@
     state.releaseInfo = parsed.releaseInfo || '';
     state.sourceFile = parsed.sourceFile || '';
     state.sourceType = parsed.sourceType || '';
+    state.referenceFile = '';
+    state.stigList = Array.isArray(parsed.stigList) ? parsed.stigList.slice() : [];
+    state.activeStigIndex = typeof parsed.activeStigIndex === 'number' ? parsed.activeStigIndex : 0;
+    state.rawSourceContent = state.stigList.length > 1 ? (parsed.rawSourceContent || '') : '';
     state.skippedStigNames = Array.isArray(parsed.skippedStigNames) ? parsed.skippedStigNames.slice() : [];
     state.items = (parsed.items || []).map(function (item, i) {
       var expectedStatus = item.expectedStatus || item.status || 'Not_Reviewed';
@@ -60,6 +83,7 @@
     state.activeItemIndex = -1;
     state.filterStatus = 'all';
     state.filterSeverity = null;
+    state.filterQa = 'all';
     state.searchQuery = '';
   }
 
@@ -71,12 +95,53 @@
     state.releaseInfo = '';
     state.sourceFile = '';
     state.sourceType = '';
+    state.referenceFile = '';
+    state.stigList = [];
+    state.activeStigIndex = 0;
+    state.rawSourceContent = '';
     state.skippedStigNames = [];
     state.items = [];
     state.activeItemIndex = -1;
     state.filterStatus = 'all';
     state.filterSeverity = null;
+    state.filterQa = 'all';
     state.searchQuery = '';
+  }
+
+  function mergeReferenceChecklist(refItems, refFileName) {
+    var byVuln = Object.create(null);
+    for (var i = 0; i < (refItems || []).length; i++) {
+      var ref = refItems[i];
+      var key = String(ref.vulnId || '').trim().toUpperCase();
+      if (key && !byVuln[key]) {
+        byVuln[key] = ref;
+      }
+    }
+
+    var matched = 0;
+    for (var j = 0; j < state.items.length; j++) {
+      var item = state.items[j];
+      var itemKey = String(item.vulnId || '').trim().toUpperCase();
+      var hit = itemKey ? byVuln[itemKey] : null;
+      if (!hit) {
+        continue;
+      }
+      matched++;
+      item.ruleId = hit.ruleId || item.ruleId;
+      item.stigId = hit.stigId || item.stigId;
+      item.severity = hit.severity || item.severity;
+      item.title = hit.title || item.title;
+      item.description = hit.description || item.description;
+      item.checkText = hit.checkText || item.checkText;
+      item.fixText = hit.fixText || item.fixText;
+      item.findingDetails = hit.findingDetails || item.findingDetails;
+    }
+
+    if (matched > 0) {
+      state.referenceFile = refFileName || '';
+    }
+
+    return { matched: matched, total: state.items.length };
   }
 
   function hasUnsavedChanges() {
@@ -84,10 +149,7 @@
       return true;
     }
     for (var i = 0; i < state.items.length; i++) {
-      var item = state.items[i];
-      if (item.status !== item.originalStatus
-          || item.expectedStatus !== item.originalExpectedStatus
-          || item.comment !== item.originalComment) {
+      if (isItemModified(state.items[i])) {
         return true;
       }
     }
@@ -102,6 +164,18 @@
       if (state.filterSeverity && item.severity !== state.filterSeverity) {
         return false;
       }
+      if (state.filterQa === 'modified' && !isItemModified(item)) {
+        return false;
+      }
+      if (state.filterQa === 'override' && !isItemOverride(item)) {
+        return false;
+      }
+      if (state.filterQa === 'no-comment' && !(item.selected && isItemMissingComment(item))) {
+        return false;
+      }
+      if (state.filterQa === 'selected' && !item.selected) {
+        return false;
+      }
       if (state.searchQuery) {
         var q = state.searchQuery.toLowerCase();
         var haystack = (item.vulnId + ' ' + item.stigId + ' ' + item.ruleId + ' ' + item.title + ' ' + item.description).toLowerCase();
@@ -111,6 +185,20 @@
       }
       return true;
     });
+  }
+
+  function getQaCounts() {
+    var counts = { modified: 0, override: 0, noComment: 0, selected: 0 };
+    for (var i = 0; i < state.items.length; i++) {
+      var item = state.items[i];
+      if (isItemModified(item)) counts.modified++;
+      if (isItemOverride(item)) counts.override++;
+      if (item.selected) {
+        counts.selected++;
+        if (isItemMissingComment(item)) counts.noComment++;
+      }
+    }
+    return counts;
   }
 
   function getStatusCounts() {
@@ -192,9 +280,14 @@
     state: state,
     loadData: loadData,
     clearData: clearData,
+    mergeReferenceChecklist: mergeReferenceChecklist,
+    isItemModified: isItemModified,
+    isItemOverride: isItemOverride,
+    isItemMissingComment: isItemMissingComment,
     hasUnsavedChanges: hasUnsavedChanges,
     getFilteredItems: getFilteredItems,
     getStatusCounts: getStatusCounts,
+    getQaCounts: getQaCounts,
     getSelectedCount: getSelectedCount,
     getFilteredSelectionSummary: getFilteredSelectionSummary,
     getSelectedItems: getSelectedItems,

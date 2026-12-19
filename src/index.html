@@ -63,6 +63,13 @@
         <span id="meta-source" class="toolbar-meta-chip"></span>
         <span id="meta-release" class="toolbar-meta-chip" hidden></span>
         <span id="meta-visible" class="toolbar-meta-chip"></span>
+        <span id="meta-reference" class="toolbar-meta-chip" hidden></span>
+        <label id="stig-picker-group" class="stig-picker-group" hidden for="stig-picker">
+          <span class="filter-label">STIG:</span>
+          <select id="stig-picker" class="stig-picker" aria-label="Select STIG in checklist"></select>
+        </label>
+        <button id="btn-load-reference" class="btn-small btn-reference" type="button" hidden>Load Reference CKL/CKLB</button>
+        <input type="file" id="file-input-reference" accept=".ckl,.cklb" hidden>
       </div>
       <div class="toolbar-filters">
         <div class="filter-group" role="group" aria-label="Filter by status">
@@ -78,6 +85,13 @@
           <button class="pill pill-cat1" type="button" data-filter-severity="high" aria-pressed="false">CAT I</button>
           <button class="pill pill-cat2" type="button" data-filter-severity="medium" aria-pressed="false">CAT II</button>
           <button class="pill pill-cat3" type="button" data-filter-severity="low" aria-pressed="false">CAT III</button>
+        </div>
+        <div class="filter-group" role="group" aria-label="QA filters">
+          <span class="filter-label" aria-hidden="true">QA:</span>
+          <button class="pill pill-qa" type="button" data-filter-qa="selected" aria-pressed="false">Selected <span id="count-qa-selected">0</span></button>
+          <button class="pill pill-qa" type="button" data-filter-qa="modified" aria-pressed="false">Modified <span id="count-qa-modified">0</span></button>
+          <button class="pill pill-qa" type="button" data-filter-qa="override" aria-pressed="false">Overrides <span id="count-qa-override">0</span></button>
+          <button class="pill pill-qa-warn" type="button" data-filter-qa="no-comment" aria-pressed="false">No Comment <span id="count-qa-nocomment">0</span></button>
         </div>
       </div>
     </div>
@@ -172,7 +186,7 @@
     <div class="bottom-bar">
       <div id="progress-summary" class="progress-summary"></div>
       <div class="bottom-actions">
-        <button id="btn-bulk-status" class="btn-action" type="button">Bulk Status</button>
+        <button id="btn-bulk-status" class="btn-action" type="button">Bulk Edit</button>
         <button id="btn-copy-xml" class="btn-action btn-copy" type="button">Copy to Clipboard</button>
         <button id="btn-show-xml" class="btn-action btn-show" type="button">Show XML</button>
         <button id="btn-download" class="btn-action btn-primary" type="button">Download Answer File</button>
@@ -180,19 +194,50 @@
     </div>
   </div>
 
-  <!-- Bulk Status Modal -->
+  <!-- Bulk Edit Modal -->
   <div id="bulk-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="bulk-modal-title" aria-describedby="bulk-modal-hint" hidden>
     <div class="modal-overlay" aria-hidden="true"></div>
-    <div class="modal-content">
-      <h3 id="bulk-modal-title">Set Bulk Status</h3>
-      <p id="bulk-modal-hint" class="modal-hint">Apply status to all selected items in the current filter.</p>
-      <div class="modal-buttons">
-        <button class="status-btn status-naf" type="button" data-bulk-status="NotAFinding">Not a Finding</button>
-        <button class="status-btn status-open" type="button" data-bulk-status="Open">Open</button>
-        <button class="status-btn status-na" type="button" data-bulk-status="Not_Applicable">Not Applicable</button>
-        <button class="status-btn status-nr" type="button" data-bulk-status="Not_Reviewed">Not Reviewed</button>
+    <div class="modal-content modal-content-bulk">
+      <h3 id="bulk-modal-title">Bulk Edit Selected Items</h3>
+      <p id="bulk-modal-hint" class="modal-hint">Apply changes to all selected items in the current filter.</p>
+      <div class="bulk-form">
+        <div class="bulk-field">
+          <label class="detail-label" for="bulk-expected-status">Expected Status</label>
+          <select id="bulk-expected-status" class="bulk-select">
+            <option value="">Keep current</option>
+            <option value="NotAFinding">Not a Finding</option>
+            <option value="Open">Open</option>
+            <option value="Not_Applicable">Not Applicable</option>
+            <option value="Not_Reviewed">Not Reviewed</option>
+          </select>
+        </div>
+        <div class="bulk-field">
+          <label class="detail-label" for="bulk-override-status">Override Status</label>
+          <select id="bulk-override-status" class="bulk-select">
+            <option value="">Keep current</option>
+            <option value="NotAFinding">Not a Finding</option>
+            <option value="Open">Open</option>
+            <option value="Not_Applicable">Not Applicable</option>
+            <option value="Not_Reviewed">Not Reviewed</option>
+          </select>
+        </div>
+        <div class="bulk-field">
+          <label class="detail-label" for="bulk-comment-mode">Comment</label>
+          <select id="bulk-comment-mode" class="bulk-select">
+            <option value="keep">Keep current</option>
+            <option value="replace">Replace with text below</option>
+            <option value="append">Append text below</option>
+          </select>
+        </div>
+        <div id="bulk-comment-group" class="bulk-field" hidden>
+          <label class="detail-label" for="bulk-comment-text">Comment Text</label>
+          <textarea id="bulk-comment-text" class="detail-textarea" rows="3" placeholder="Enter comment to apply..."></textarea>
+        </div>
       </div>
-      <button id="btn-bulk-cancel" class="btn-cancel" type="button">Cancel</button>
+      <div class="xml-modal-actions">
+        <button id="btn-bulk-apply" class="btn-action btn-primary" type="button">Apply Changes</button>
+        <button id="btn-bulk-cancel" class="btn-cancel" type="button">Cancel</button>
+      </div>
     </div>
   </div>
 

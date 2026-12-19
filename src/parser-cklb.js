@@ -1,4 +1,4 @@
-window.parseCKLB = function(jsonString, fileName) {
+window.parseCKLB = function(jsonString, fileName, stigIndex) {
   // 1. Parse JSON, rethrow parse errors with context
   var data;
   try {
@@ -12,34 +12,51 @@ window.parseCKLB = function(jsonString, fileName) {
     throw new Error('CKLB file contains no STIG entries');
   }
 
-  // 3. Use the first STIG entry and record any additional STIGs that were skipped
-  var stig = data.stigs[0];
+  // 3. Build STIG metadata list and select the requested entry
+  var stigList = [];
+  for (var i = 0; i < data.stigs.length; i++) {
+    var entry = data.stigs[i] || {};
+    var entryShortName = '';
+    var entryShortNameSource = '';
+    var entryEvalStig = entry['evaluate-stig'];
+    if (entryEvalStig && entryEvalStig.module && entryEvalStig.module.name) {
+      var entryMatch = entryEvalStig.module.name.match(/^Scan-(.+?)_Checks$/);
+      if (entryMatch) {
+        entryShortName = entryMatch[1];
+        entryShortNameSource = 'evaluate-stig';
+      }
+    }
+    if (!entryShortName && entry.stig_id) {
+      entryShortName = entry.stig_id;
+      entryShortNameSource = 'fallback';
+    }
+    stigList.push({
+      index: i,
+      name: entry.display_name || entry.stig_name || entry.stig_id || ('STIG #' + (i + 1)),
+      shortName: entryShortName,
+      shortNameSource: entryShortNameSource,
+      releaseInfo: entry.release_info || '',
+      ruleCount: Array.isArray(entry.rules) ? entry.rules.length : 0
+    });
+  }
+
+  var activeStigIndex = (typeof stigIndex === 'number' && stigIndex >= 0 && stigIndex < data.stigs.length)
+    ? stigIndex
+    : 0;
+  var stig = data.stigs[activeStigIndex];
+  var activeMeta = stigList[activeStigIndex];
   var skippedStigNames = [];
-  for (var i = 1; i < data.stigs.length; i++) {
-    var other = data.stigs[i];
-    skippedStigNames.push((other && (other.display_name || other.stig_name || other.stig_id)) || ('STIG #' + (i + 1)));
+  for (var si = 0; si < stigList.length; si++) {
+    if (si !== activeStigIndex) {
+      skippedStigNames.push(stigList[si].name);
+    }
   }
 
   // 4. Extract stigName, stigShortName, and releaseInfo
-  var stigName = stig.display_name || stig.stig_name || '';
-  var releaseInfo = stig.release_info || '';
-
-  // Extract ShortName from Evaluate-STIG module name (Scan-ShortName_Checks),
-  // fall back to stig_id
-  var stigShortName = '';
-  var stigShortNameSource = '';
-  var evalStig = stig['evaluate-stig'];
-  if (evalStig && evalStig.module && evalStig.module.name) {
-    var moduleMatch = evalStig.module.name.match(/^Scan-(.+?)_Checks$/);
-    if (moduleMatch) {
-      stigShortName = moduleMatch[1];
-      stigShortNameSource = 'evaluate-stig';
-    }
-  }
-  if (!stigShortName && stig.stig_id) {
-    stigShortName = stig.stig_id;
-    stigShortNameSource = 'fallback';
-  }
+  var stigName = activeMeta.name;
+  var releaseInfo = activeMeta.releaseInfo;
+  var stigShortName = activeMeta.shortName;
+  var stigShortNameSource = activeMeta.shortNameSource;
 
   // 5. Normalize status
   function normalizeStatus(raw) {
@@ -84,6 +101,8 @@ window.parseCKLB = function(jsonString, fileName) {
     stigShortName:       stigShortName,
     stigShortNameSource: stigShortNameSource,
     releaseInfo:         releaseInfo,
+    stigList:            stigList,
+    activeStigIndex:     activeStigIndex,
     skippedStigNames:    skippedStigNames,
     sourceFile:          fileName,
     sourceType:          'cklb',

@@ -1,4 +1,7 @@
 :root {
+  color-scheme: dark;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) var(--bg-primary);
   --bg-primary: #111;
   --bg-secondary: #1a1a1a;
   --bg-tertiary: #222;
@@ -95,6 +98,8 @@ body {
 
 .import-cards {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 20px;
   margin-top: 16px;
 }
@@ -320,8 +325,42 @@ input[type="checkbox"]:focus-visible {
 .toolbar-meta {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   margin-bottom: 10px;
+}
+
+.stig-picker-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stig-picker,
+.bulk-select {
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text-primary);
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.stig-picker {
+  max-width: 340px;
+}
+
+.stig-picker:focus-visible,
+.bulk-select:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.btn-reference {
+  color: var(--color-accent);
+  border-color: var(--color-accent);
+  padding: 3px 10px;
+  border-radius: 999px;
 }
 
 .toolbar-meta-chip {
@@ -428,6 +467,18 @@ input[type="checkbox"]:focus-visible {
   background: var(--color-cat3);
   border-color: var(--color-cat3);
   color: #fff;
+}
+
+.pill-qa.active {
+  border-color: var(--color-accent);
+  background: rgba(74, 170, 255, 0.14);
+  color: var(--color-accent);
+}
+
+.pill-qa-warn.active {
+  border-color: var(--color-nr);
+  background: var(--color-nr-bg);
+  color: var(--color-nr);
 }
 
 /* Search */
@@ -609,6 +660,21 @@ input[type="checkbox"]:focus-visible {
 }
 
 .badge-nr {
+  background: var(--color-nr-badge);
+  color: var(--color-nr);
+}
+
+.badge-mod {
+  background: rgba(74, 170, 255, 0.16);
+  color: var(--color-accent);
+}
+
+.badge-ovr {
+  background: rgba(136, 136, 255, 0.18);
+  color: var(--color-na);
+}
+
+.badge-no-comment {
   background: var(--color-nr-badge);
   color: var(--color-nr);
 }
@@ -925,6 +991,36 @@ input[type="checkbox"]:focus-visible {
 
 .modal-content h3 {
   margin-bottom: 8px;
+}
+
+.modal-content-bulk {
+  width: min(500px, calc(100% - 24px));
+  min-width: 0;
+  text-align: left;
+}
+
+.modal-content-bulk h3,
+.modal-content-bulk .modal-hint {
+  text-align: center;
+}
+
+.bulk-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.bulk-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bulk-select {
+  width: 100%;
+  padding: 6px 10px;
+  font-size: 13px;
 }
 
 .modal-hint {
