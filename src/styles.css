@@ -5,8 +5,8 @@
   --bg-hover: #2a2a2a;
   --border: #333;
   --text-primary: #e0e0e0;
-  --text-secondary: #888;
-  --text-muted: #555;
+  --text-secondary: #a0a0a0;
+  --text-muted: #8a8a8a;
   --color-naf: #4a4;
   --color-naf-bg: #1a2a1a;
   --color-naf-badge: #2a4a2a;
@@ -29,6 +29,10 @@
   box-sizing: border-box;
   margin: 0;
   padding: 0;
+}
+
+[hidden] {
+  display: none !important;
 }
 
 body {
@@ -162,9 +166,16 @@ body {
 .search-bar input:focus-visible,
 .shortname-input:focus-visible,
 .detail-textarea:focus-visible,
-.xml-output-textarea:focus-visible {
+.xml-output-textarea:focus-visible,
+.detail-section summary:focus-visible,
+input[type="checkbox"]:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
+}
+
+.item-row:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
 }
 
 .card-icon {
@@ -211,13 +222,8 @@ body {
   font-size: 13px;
 }
 
-.repo-link a {
+.repo-link span {
   color: var(--text-secondary);
-  text-decoration: none;
-}
-
-.repo-link a:hover {
-  color: var(--color-accent);
 }
 
 /* Toolbar */
@@ -273,7 +279,7 @@ body {
   color: var(--text-primary);
   padding: 4px 8px;
   font-size: 13px;
-  width: 200px;
+  width: 240px;
 }
 
 .shortname-hint {
@@ -282,9 +288,33 @@ body {
   white-space: nowrap;
 }
 
-.shortname-input.is-empty {
+.shortname-input.is-empty,
+.shortname-input.is-warning {
   border-color: var(--color-nr);
   box-shadow: 0 0 0 1px rgba(255, 170, 0, 0.18);
+}
+
+.progress-naf {
+  color: var(--color-naf);
+}
+
+.progress-open {
+  color: var(--color-open);
+}
+
+.progress-na {
+  color: var(--color-na);
+}
+
+.progress-nr {
+  color: var(--color-nr);
+}
+
+.clipboard-fallback {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  opacity: 0;
 }
 
 .toolbar-meta {

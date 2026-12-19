@@ -8,8 +8,44 @@ window.parseAnswerXML = function(xmlString, fileName) {
   }
 
   var root = doc.documentElement;
-  if (root.tagName !== 'STIGComments') {
+  if (!root || root.tagName !== 'STIGComments') {
     throw new Error('Not a valid Evaluate-STIG answer file (expected STIGComments root element)');
+  }
+
+  function normalizeStatus(raw) {
+    var s = (raw || '').toLowerCase().replace(/[\s_-]/g, '');
+    if (s === 'nf' || s === 'notafinding' || s === 'pass') return 'NotAFinding';
+    if (s === 'nr' || s === 'notreviewed' || s === 'notchecked' || !s) return 'Not_Reviewed';
+    if (s === 'na' || s === 'notapplicable') return 'Not_Applicable';
+    if (s === 'o' || s === 'open' || s === 'fail') return 'Open';
+    return raw;
+  }
+
+  function directChildText(parent, tagName) {
+    var children = parent.children;
+    for (var i = 0; i < children.length; i++) {
+      if (children[i].tagName === tagName) {
+        return children[i].textContent.trim();
+      }
+    }
+    return '';
+  }
+
+  function normalizeOptionalStatus(raw) {
+    if (!raw) return '';
+    return normalizeStatus(raw);
+  }
+
+  function parseAnswerNode(answerEl) {
+    return {
+      index:             answerEl.getAttribute('Index') || '1',
+      expectedStatus:    normalizeOptionalStatus(answerEl.getAttribute('ExpectedStatus') || ''),
+      validationCode:    directChildText(answerEl, 'ValidationCode'),
+      validTrueStatus:   normalizeOptionalStatus(directChildText(answerEl, 'ValidTrueStatus')),
+      validTrueComment:  directChildText(answerEl, 'ValidTrueComment'),
+      validFalseStatus:  normalizeOptionalStatus(directChildText(answerEl, 'ValidFalseStatus')),
+      validFalseComment: directChildText(answerEl, 'ValidFalseComment')
+    };
   }
 
   var stigName = root.getAttribute('Name') || '';
@@ -20,57 +56,86 @@ window.parseAnswerXML = function(xmlString, fileName) {
   vulnEls.forEach(function(vulnEl) {
     var vulnId = vulnEl.getAttribute('ID') || '';
 
-    var answerEl = vulnEl.querySelector('AnswerKey > Answer');
-    var expectedStatus = '';
-    var overrideStatus = '';
-    var comment = '';
+    var answerKeyEls = [];
+    for (var ci = 0; ci < vulnEl.children.length; ci++) {
+      if (vulnEl.children[ci].tagName === 'AnswerKey') {
+        answerKeyEls.push(vulnEl.children[ci]);
+      }
+    }
 
-    if (answerEl) {
-      expectedStatus = answerEl.getAttribute('ExpectedStatus') || '';
-      var trueStatusEl = answerEl.querySelector('ValidTrueStatus');
-      overrideStatus = trueStatusEl ? trueStatusEl.textContent.trim() : '';
-      var commentEl = answerEl.querySelector('ValidTrueComment');
-      comment = commentEl ? commentEl.textContent.trim() : '';
+    var primaryKeyName = 'DEFAULT';
+    var primaryAnswer = {
+      index: '1',
+      expectedStatus: '',
+      validationCode: '',
+      validTrueStatus: '',
+      validTrueComment: '',
+      validFalseStatus: '',
+      validFalseComment: ''
+    };
+    var extraAnswers = [];
+    var extraAnswerKeys = [];
+
+    if (answerKeyEls.length > 0) {
+      var firstKey = answerKeyEls[0];
+      primaryKeyName = firstKey.getAttribute('Name') || 'DEFAULT';
+      var firstKeyAnswers = [];
+      for (var ai = 0; ai < firstKey.children.length; ai++) {
+        if (firstKey.children[ai].tagName === 'Answer') {
+          firstKeyAnswers.push(parseAnswerNode(firstKey.children[ai]));
+        }
+      }
+      if (firstKeyAnswers.length > 0) {
+        primaryAnswer = firstKeyAnswers[0];
+        extraAnswers = firstKeyAnswers.slice(1);
+      }
+
+      for (var ki = 1; ki < answerKeyEls.length; ki++) {
+        var extraKeyEl = answerKeyEls[ki];
+        var keyAnswers = [];
+        for (var eai = 0; eai < extraKeyEl.children.length; eai++) {
+          if (extraKeyEl.children[eai].tagName === 'Answer') {
+            keyAnswers.push(parseAnswerNode(extraKeyEl.children[eai]));
+          }
+        }
+        extraAnswerKeys.push({
+          name: extraKeyEl.getAttribute('Name') || 'DEFAULT',
+          answers: keyAnswers
+        });
+      }
     }
 
     items.push({
-      vulnId:         vulnId,
-      ruleId:         '',
-      stigId:         '',
-      severity:       'medium',
-      title:          vulnId,
-      description:    '',
-      checkText:      '',
-      fixText:        '',
-      expectedStatus: normalizeStatus(expectedStatus),
-      status:         normalizeStatus(overrideStatus || expectedStatus),
-      comment:        comment,
-      selected:       false
+      vulnId:            vulnId,
+      ruleId:            '',
+      stigId:            '',
+      severity:          'medium',
+      title:             vulnId,
+      description:       '',
+      checkText:         '',
+      fixText:           '',
+      findingDetails:    '',
+      expectedStatus:    normalizeStatus(primaryAnswer.expectedStatus),
+      status:            normalizeStatus(primaryAnswer.validTrueStatus || primaryAnswer.expectedStatus),
+      comment:           primaryAnswer.validTrueComment,
+      answerKeyName:     primaryKeyName,
+      answerIndex:       primaryAnswer.index,
+      validationCode:    primaryAnswer.validationCode,
+      validFalseStatus:  primaryAnswer.validFalseStatus,
+      validFalseComment: primaryAnswer.validFalseComment,
+      extraAnswers:      extraAnswers,
+      extraAnswerKeys:   extraAnswerKeys,
+      selected:          true
     });
   });
 
   return {
-    stigName:      stigName,
-    stigShortName: stigName,
-    releaseInfo:   '',
-    sourceFile:    fileName,
-    sourceType:    'answer-xml',
-    items:         items
+    stigName:            stigName,
+    stigShortName:       stigName,
+    stigShortNameSource: stigName ? 'answer-xml' : '',
+    releaseInfo:         '',
+    sourceFile:          fileName,
+    sourceType:          'answer-xml',
+    items:               items
   };
 };
-
-function normalizeStatus(raw) {
-  if (!raw) return 'Not_Reviewed';
-  if (raw === 'NF') return 'NotAFinding';
-  if (raw === 'NR') return 'Not_Reviewed';
-  if (raw === 'NA') return 'Not_Applicable';
-  if (raw === 'O') return 'Open';
-  if (raw === 'Not_A_Finding') return 'NotAFinding';
-  if (raw === 'not_a_finding') return 'NotAFinding';
-  if (raw === 'NotAFinding') return 'NotAFinding';
-  if (raw === 'pass') return 'NotAFinding';
-  if (raw === 'fail') return 'Open';
-  if (raw === 'notchecked') return 'Not_Reviewed';
-  if (raw === 'notapplicable') return 'Not_Applicable';
-  return raw;
-}

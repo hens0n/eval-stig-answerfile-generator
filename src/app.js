@@ -4,9 +4,12 @@
   var state = {
     stigName: '',
     stigShortName: '',
+    originalStigShortName: '',
+    stigShortNameSource: '',
     releaseInfo: '',
     sourceFile: '',
     sourceType: '',
+    skippedStigNames: [],
     items: [],
     activeItemIndex: -1,
     filterStatus: 'all',
@@ -17,9 +20,12 @@
   function loadData(parsed) {
     state.stigName = parsed.stigName || '';
     state.stigShortName = parsed.stigShortName || '';
+    state.originalStigShortName = state.stigShortName;
+    state.stigShortNameSource = parsed.stigShortNameSource || '';
     state.releaseInfo = parsed.releaseInfo || '';
     state.sourceFile = parsed.sourceFile || '';
     state.sourceType = parsed.sourceType || '';
+    state.skippedStigNames = Array.isArray(parsed.skippedStigNames) ? parsed.skippedStigNames.slice() : [];
     state.items = (parsed.items || []).map(function (item, i) {
       var expectedStatus = item.expectedStatus || item.status || 'Not_Reviewed';
       var status = item.status || 'Not_Reviewed';
@@ -38,6 +44,13 @@
         expectedStatus: expectedStatus,
         status: status,
         comment: comment,
+        answerKeyName: item.answerKeyName || 'DEFAULT',
+        answerIndex: item.answerIndex || '1',
+        validationCode: item.validationCode || '',
+        validFalseStatus: item.validFalseStatus || '',
+        validFalseComment: item.validFalseComment || '',
+        extraAnswers: Array.isArray(item.extraAnswers) ? item.extraAnswers : [],
+        extraAnswerKeys: Array.isArray(item.extraAnswerKeys) ? item.extraAnswerKeys : [],
         originalExpectedStatus: expectedStatus,
         originalStatus: status,
         originalComment: comment,
@@ -48,6 +61,37 @@
     state.filterStatus = 'all';
     state.filterSeverity = null;
     state.searchQuery = '';
+  }
+
+  function clearData() {
+    state.stigName = '';
+    state.stigShortName = '';
+    state.originalStigShortName = '';
+    state.stigShortNameSource = '';
+    state.releaseInfo = '';
+    state.sourceFile = '';
+    state.sourceType = '';
+    state.skippedStigNames = [];
+    state.items = [];
+    state.activeItemIndex = -1;
+    state.filterStatus = 'all';
+    state.filterSeverity = null;
+    state.searchQuery = '';
+  }
+
+  function hasUnsavedChanges() {
+    if (state.stigShortName !== state.originalStigShortName) {
+      return true;
+    }
+    for (var i = 0; i < state.items.length; i++) {
+      var item = state.items[i];
+      if (item.status !== item.originalStatus
+          || item.expectedStatus !== item.originalExpectedStatus
+          || item.comment !== item.originalComment) {
+        return true;
+      }
+    }
+    return false;
   }
 
   function getFilteredItems() {
@@ -147,6 +191,8 @@
   window.App = {
     state: state,
     loadData: loadData,
+    clearData: clearData,
+    hasUnsavedChanges: hasUnsavedChanges,
     getFilteredItems: getFilteredItems,
     getStatusCounts: getStatusCounts,
     getSelectedCount: getSelectedCount,

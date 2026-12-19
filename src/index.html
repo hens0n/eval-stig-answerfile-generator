@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Eval-STIG Answer File Generator</title>
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -12,20 +13,20 @@
   <div id="import-screen" class="screen active">
     <h1 class="import-title">Eval-STIG Answer File Generator</h1>
     <p class="import-subtitle">Create or edit DISA Evaluate-STIG answer files</p>
-    <p class="app-version">v0.2.0 &mdash; finding-details</p>
+    <p class="app-version">v0.2.0</p>
     <div class="import-cards">
       <div class="import-card" id="btn-import-ckl" role="button" tabindex="0" aria-label="Import a CKL file">
-        <div class="card-icon">&#128196;</div>
+        <div class="card-icon" aria-hidden="true">&#128196;</div>
         <div class="card-label">New from CKL</div>
         <div class="card-hint">.ckl file</div>
       </div>
       <div class="import-card" id="btn-import-cklb" role="button" tabindex="0" aria-label="Import a CKLB file">
-        <div class="card-icon">&#128196;</div>
+        <div class="card-icon" aria-hidden="true">&#128196;</div>
         <div class="card-label">New from CKLB</div>
         <div class="card-hint">.cklb file</div>
       </div>
       <div class="import-card" id="btn-import-answer" role="button" tabindex="0" aria-label="Import an existing answer XML file">
-        <div class="card-icon">&#128221;</div>
+        <div class="card-icon" aria-hidden="true">&#128221;</div>
         <div class="card-label">Edit Existing</div>
         <div class="card-hint">.xml answer file</div>
       </div>
@@ -39,7 +40,7 @@
       <p><strong>Data Handling Notice:</strong> This tool processes all data locally within the browser session. No information is transmitted, stored, or persisted beyond the current session. No data is written to disk, local storage, cookies, or any external system. All data is purged from memory upon closing or navigating away from this page. This tool operates in accordance with NIST SP 800-53 Rev. 5 controls for information handling, including SC-28 (Protection of Information at Rest), SC-8 (Transmission Confidentiality and Integrity), and MP-6 (Media Sanitization) &mdash; no residual data remains after session termination.</p>
     </div>
     <div class="repo-link">
-      <a href="https://github.com/hens0n/eval-stig-answerfile-generator" target="_blank" rel="noopener noreferrer">hens0n/eval-stig-answerfile-generator</a>
+      <span>hens0n/eval-stig-answerfile-generator</span>
     </div>
   </div>
 
@@ -49,13 +50,13 @@
     <!-- Toolbar -->
     <div class="toolbar">
       <div class="toolbar-top">
-        <button id="btn-back" class="btn-back" type="button" title="Back to import">&larr; Back</button>
+        <button id="btn-back" class="btn-back" type="button" title="Back to import"><span aria-hidden="true">&larr;</span> Back</button>
         <span id="stig-name" class="stig-name"></span>
         <span class="app-version-badge">v0.2.0</span>
         <div class="shortname-group">
           <label class="shortname-label" for="stig-shortname">ShortName:</label>
-          <input type="text" id="stig-shortname" class="shortname-input" placeholder="e.g. WinServer2022" title="Must match Evaluate-STIG ShortName (-ListSupportedProducts)">
-          <span class="shortname-hint">Verify with -ListSupportedProducts</span>
+          <input type="text" id="stig-shortname" class="shortname-input" placeholder="e.g. WinServer2022" aria-describedby="shortname-hint" title="Must match Evaluate-STIG ShortName (-ListSupportedProducts)">
+          <span id="shortname-hint" class="shortname-hint">Verify with -ListSupportedProducts</span>
         </div>
       </div>
       <div class="toolbar-meta" aria-live="polite">
@@ -64,19 +65,19 @@
         <span id="meta-visible" class="toolbar-meta-chip"></span>
       </div>
       <div class="toolbar-filters">
-        <div class="filter-group">
-          <span class="filter-label">Status:</span>
-          <button class="pill active" type="button" data-filter-status="all">All <span id="count-all">0</span></button>
-          <button class="pill pill-open" type="button" data-filter-status="Open">Open <span id="count-open">0</span></button>
-          <button class="pill pill-naf" type="button" data-filter-status="NotAFinding">NaF <span id="count-naf">0</span></button>
-          <button class="pill pill-na" type="button" data-filter-status="Not_Applicable">N/A <span id="count-na">0</span></button>
-          <button class="pill pill-nr" type="button" data-filter-status="Not_Reviewed">NR <span id="count-nr">0</span></button>
+        <div class="filter-group" role="group" aria-label="Filter by status">
+          <span class="filter-label" aria-hidden="true">Status:</span>
+          <button class="pill active" type="button" data-filter-status="all" aria-pressed="true">All <span id="count-all">0</span></button>
+          <button class="pill pill-open" type="button" data-filter-status="Open" aria-pressed="false">Open <span id="count-open">0</span></button>
+          <button class="pill pill-naf" type="button" data-filter-status="NotAFinding" aria-pressed="false">NaF <span id="count-naf">0</span></button>
+          <button class="pill pill-na" type="button" data-filter-status="Not_Applicable" aria-pressed="false">N/A <span id="count-na">0</span></button>
+          <button class="pill pill-nr" type="button" data-filter-status="Not_Reviewed" aria-pressed="false">NR <span id="count-nr">0</span></button>
         </div>
-        <div class="filter-group">
-          <span class="filter-label">Severity:</span>
-          <button class="pill pill-cat1" type="button" data-filter-severity="high">CAT I</button>
-          <button class="pill pill-cat2" type="button" data-filter-severity="medium">CAT II</button>
-          <button class="pill pill-cat3" type="button" data-filter-severity="low">CAT III</button>
+        <div class="filter-group" role="group" aria-label="Filter by severity">
+          <span class="filter-label" aria-hidden="true">Severity:</span>
+          <button class="pill pill-cat1" type="button" data-filter-severity="high" aria-pressed="false">CAT I</button>
+          <button class="pill pill-cat2" type="button" data-filter-severity="medium" aria-pressed="false">CAT II</button>
+          <button class="pill pill-cat3" type="button" data-filter-severity="low" aria-pressed="false">CAT III</button>
         </div>
       </div>
     </div>
@@ -103,7 +104,7 @@
           <button id="btn-select-none" class="btn-small" type="button">Select None</button>
           <div id="selection-summary" class="selection-summary" aria-live="polite"></div>
         </div>
-        <div id="item-list" class="item-list" aria-live="polite"></div>
+        <div id="item-list" class="item-list" role="list" aria-label="Vulnerabilities"></div>
       </div>
 
       <!-- Right Panel: Detail -->
@@ -137,22 +138,22 @@
           </details>
 
           <div class="detail-section">
-            <label class="detail-label">Expected Status <span class="detail-hint">(what the scan will produce)</span></label>
-            <div id="expected-status-buttons" class="status-buttons">
-              <button class="status-btn status-naf" type="button" data-expected-status="NotAFinding">Not a Finding</button>
-              <button class="status-btn status-open" type="button" data-expected-status="Open">Open</button>
-              <button class="status-btn status-na" type="button" data-expected-status="Not_Applicable">Not Applicable</button>
-              <button class="status-btn status-nr" type="button" data-expected-status="Not_Reviewed">Not Reviewed</button>
+            <span id="expected-status-label" class="detail-label">Expected Status <span class="detail-hint">(what the scan will produce)</span></span>
+            <div id="expected-status-buttons" class="status-buttons" role="group" aria-labelledby="expected-status-label">
+              <button class="status-btn status-naf" type="button" data-expected-status="NotAFinding" aria-pressed="false">Not a Finding</button>
+              <button class="status-btn status-open" type="button" data-expected-status="Open" aria-pressed="false">Open</button>
+              <button class="status-btn status-na" type="button" data-expected-status="Not_Applicable" aria-pressed="false">Not Applicable</button>
+              <button class="status-btn status-nr" type="button" data-expected-status="Not_Reviewed" aria-pressed="false">Not Reviewed</button>
             </div>
           </div>
 
           <div class="detail-section">
-            <label class="detail-label">Override Status <span class="detail-hint">(what to set it to)</span></label>
-            <div id="status-buttons" class="status-buttons">
-              <button class="status-btn status-naf" type="button" data-status="NotAFinding">Not a Finding</button>
-              <button class="status-btn status-open" type="button" data-status="Open">Open</button>
-              <button class="status-btn status-na" type="button" data-status="Not_Applicable">Not Applicable</button>
-              <button class="status-btn status-nr" type="button" data-status="Not_Reviewed">Not Reviewed</button>
+            <span id="override-status-label" class="detail-label">Override Status <span class="detail-hint">(what to set it to)</span></span>
+            <div id="status-buttons" class="status-buttons" role="group" aria-labelledby="override-status-label">
+              <button class="status-btn status-naf" type="button" data-status="NotAFinding" aria-pressed="false">Not a Finding</button>
+              <button class="status-btn status-open" type="button" data-status="Open" aria-pressed="false">Open</button>
+              <button class="status-btn status-na" type="button" data-status="Not_Applicable" aria-pressed="false">Not Applicable</button>
+              <button class="status-btn status-nr" type="button" data-status="Not_Reviewed" aria-pressed="false">Not Reviewed</button>
             </div>
           </div>
 
@@ -167,7 +168,7 @@
     </div>
 
     <!-- Bottom Bar -->
-    <div id="editor-notice" class="editor-notice" hidden></div>
+    <div id="editor-notice" class="editor-notice" role="status" aria-live="polite" aria-atomic="true" hidden></div>
     <div class="bottom-bar">
       <div id="progress-summary" class="progress-summary"></div>
       <div class="bottom-actions">
@@ -180,11 +181,11 @@
   </div>
 
   <!-- Bulk Status Modal -->
-  <div id="bulk-modal" class="modal" hidden>
-    <div class="modal-overlay"></div>
+  <div id="bulk-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="bulk-modal-title" aria-describedby="bulk-modal-hint" hidden>
+    <div class="modal-overlay" aria-hidden="true"></div>
     <div class="modal-content">
-      <h3>Set Bulk Status</h3>
-      <p class="modal-hint">Apply status to all selected items in the current filter.</p>
+      <h3 id="bulk-modal-title">Set Bulk Status</h3>
+      <p id="bulk-modal-hint" class="modal-hint">Apply status to all selected items in the current filter.</p>
       <div class="modal-buttons">
         <button class="status-btn status-naf" type="button" data-bulk-status="NotAFinding">Not a Finding</button>
         <button class="status-btn status-open" type="button" data-bulk-status="Open">Open</button>
@@ -196,13 +197,13 @@
   </div>
 
   <!-- XML Output Modal -->
-  <div id="xml-modal" class="modal" hidden>
-    <div class="modal-overlay"></div>
+  <div id="xml-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="xml-modal-title" aria-describedby="xml-modal-hint" hidden>
+    <div class="modal-overlay" aria-hidden="true"></div>
     <div class="modal-content modal-content-wide">
-      <h3>Answer File XML</h3>
-      <p class="modal-hint">Save as: <strong id="xml-filename"></strong></p>
+      <h3 id="xml-modal-title">Answer File XML</h3>
+      <p id="xml-modal-hint" class="modal-hint">Save as: <strong id="xml-filename"></strong></p>
       <p class="modal-hint">Select All (Ctrl+A) and Copy (Ctrl+C), then paste into a text editor and save with the filename above</p>
-      <textarea id="xml-output" class="xml-output-textarea" readonly></textarea>
+      <textarea id="xml-output" class="xml-output-textarea" aria-label="Generated answer file XML" readonly></textarea>
       <div class="xml-modal-actions">
         <button id="btn-xml-copy" class="btn-action btn-copy" type="button">Copy to Clipboard</button>
         <button id="btn-xml-select" class="btn-action" type="button">Select All</button>

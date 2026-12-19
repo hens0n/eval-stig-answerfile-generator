@@ -3,10 +3,13 @@ window.parseCKL = function(xmlString, fileName) {
   const parser = new DOMParser();
   const doc = parser.parseFromString(xmlString, 'application/xml');
 
-  // Check for parse errors
+  // Check for parse errors and root element
   const parseError = doc.querySelector('parsererror');
   if (parseError) {
     throw new Error('CKL parse error: ' + parseError.textContent);
+  }
+  if (!doc.documentElement || doc.documentElement.tagName !== 'CHECKLIST') {
+    throw new Error('Not a valid CKL file (expected CHECKLIST root element)');
   }
 
   // Helper: get text content of a child element by tag name
@@ -54,16 +57,25 @@ window.parseCKL = function(xmlString, fileName) {
     }
 
     // Prefer Evaluate-STIG module name, fall back to stigid
-    var stigShortName = getEvalStigShortName(iStig) || stigId;
+    var evalStigShortName = getEvalStigShortName(iStig);
+    var stigShortName = evalStigShortName || stigId;
+    var stigShortNameSource = evalStigShortName ? 'evaluate-stig' : (stigId ? 'fallback' : '');
 
-    return { stigName: stigName, stigShortName: stigShortName, releaseInfo: releaseInfo };
+    return {
+      stigName: stigName,
+      stigShortName: stigShortName,
+      stigShortNameSource: stigShortNameSource,
+      releaseInfo: releaseInfo
+    };
   }
 
   // Normalize status values
   function normalizeStatus(raw) {
-    if (!raw) return 'Not_Reviewed';
-    // Normalize alternate spelling
-    if (raw === 'Not_A_Finding') return 'NotAFinding';
+    var s = (raw || '').toLowerCase().replace(/[\s_-]/g, '');
+    if (s === 'notafinding' || s === 'nf' || s === 'pass') return 'NotAFinding';
+    if (s === 'open' || s === 'o' || s === 'fail') return 'Open';
+    if (s === 'notapplicable' || s === 'na') return 'Not_Applicable';
+    if (s === 'notreviewed' || s === 'nr' || s === 'notchecked' || !s) return 'Not_Reviewed';
     return raw;
   }
 
@@ -90,55 +102,52 @@ window.parseCKL = function(xmlString, fileName) {
     return map;
   }
 
-  const items = [];
-
-  // Iterate over each iSTIG block
   const iStigs = doc.querySelectorAll('iSTIG');
-  iStigs.forEach(function(iStig) {
-    const { stigName, stigShortName, releaseInfo } = getStigInfo(iStig);
+  if (!iStigs.length) {
+    throw new Error('CKL file contains no iSTIG entries');
+  }
 
-    const vulnEls = iStig.querySelectorAll('VULN');
-    vulnEls.forEach(function(vuln) {
-      const sd = extractStigDataMap(vuln);
+  // Parse only the first iSTIG so rules from other STIGs are not mixed under one ShortName
+  const firstIStig = iStigs[0];
+  const topInfo = getStigInfo(firstIStig);
+  const skippedStigNames = [];
+  for (let i = 1; i < iStigs.length; i++) {
+    const info = getStigInfo(iStigs[i]);
+    skippedStigNames.push(info.stigName || info.stigShortName || ('STIG #' + (i + 1)));
+  }
 
-      const rawStatus = childText(vuln, 'STATUS');
-      const rawSeverity = sd['Severity'] || '';
+  const items = [];
+  const vulnEls = firstIStig.querySelectorAll('VULN');
+  vulnEls.forEach(function(vuln) {
+    const sd = extractStigDataMap(vuln);
 
-      items.push({
-        vulnId:      sd['Vuln_Num']      || '',
-        ruleId:      sd['Rule_ID']       || '',
-        stigId:      sd['STIG_ID']       || '',
-        severity:    normalizeSeverity(rawSeverity),
-        title:       sd['Rule_Title']    || '',
-        description: sd['Vuln_Discuss']  || '',
-        checkText:   sd['Check_Content'] || '',
-        fixText:     sd['Fix_Text']      || '',
-        findingDetails: childText(vuln, 'FINDING_DETAILS'),
-        status:      normalizeStatus(rawStatus),
-        comment:     childText(vuln, 'COMMENTS'),
-        selected:    false
-      });
+    const rawStatus = childText(vuln, 'STATUS');
+    const rawSeverity = sd['Severity'] || '';
+
+    items.push({
+      vulnId:         sd['Vuln_Num']      || '',
+      ruleId:         sd['Rule_ID']       || '',
+      stigId:         sd['STIG_ID']       || sd['Rule_Ver'] || '',
+      severity:       normalizeSeverity(rawSeverity),
+      title:          sd['Rule_Title']    || '',
+      description:    sd['Vuln_Discuss']  || '',
+      checkText:      sd['Check_Content'] || '',
+      fixText:        sd['Fix_Text']      || '',
+      findingDetails: childText(vuln, 'FINDING_DETAILS'),
+      status:         normalizeStatus(rawStatus),
+      comment:        childText(vuln, 'COMMENTS'),
+      selected:       false
     });
   });
 
-  // Derive top-level stigName / releaseInfo from the first iSTIG if multiple exist
-  let topStigName = '';
-  let topStigShortName = '';
-  let topReleaseInfo = '';
-  const firstIStig = doc.querySelector('iSTIG');
-  if (firstIStig) {
-    const info = getStigInfo(firstIStig);
-    topStigName = info.stigName;
-    topStigShortName = info.stigShortName;
-    topReleaseInfo = info.releaseInfo;
-  }
-
   return {
-    stigName:      topStigName,
-    stigShortName: topStigShortName,
-    releaseInfo:   topReleaseInfo,
-    sourceFile:    fileName,
-    sourceType:    'ckl',
-    items:         items
+    stigName:            topInfo.stigName,
+    stigShortName:       topInfo.stigShortName,
+    stigShortNameSource: topInfo.stigShortNameSource,
+    releaseInfo:         topInfo.releaseInfo,
+    skippedStigNames:    skippedStigNames,
+    sourceFile:          fileName,
+    sourceType:          'ckl',
+    items:               items
   };
 };
