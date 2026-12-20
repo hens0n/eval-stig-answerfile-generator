@@ -1,7 +1,7 @@
 window.parseCKL = function(xmlString, fileName, stigIndex) {
   // Parse XML via browser DOMParser
   const parser = new DOMParser();
-  const doc = parser.parseFromString(xmlString, 'application/xml');
+  const doc = parser.parseFromString(App.stripBom(xmlString), 'application/xml');
 
   // Check for parse errors and root element
   const parseError = doc.querySelector('parsererror');
@@ -69,33 +69,14 @@ window.parseCKL = function(xmlString, fileName, stigIndex) {
     };
   }
 
-  // Normalize status values
-  function normalizeStatus(raw) {
-    var s = (raw || '').toLowerCase().replace(/[\s_-]/g, '');
-    if (s === 'notafinding' || s === 'nf' || s === 'pass') return 'NotAFinding';
-    if (s === 'open' || s === 'o' || s === 'fail') return 'Open';
-    if (s === 'notapplicable' || s === 'na') return 'Not_Applicable';
-    if (s === 'notreviewed' || s === 'nr' || s === 'notchecked' || !s) return 'Not_Reviewed';
-    return raw;
-  }
-
-  // Normalize severity values
-  function normalizeSeverity(raw) {
-    if (!raw) return 'medium';
-    const lower = raw.toLowerCase().trim();
-    if (lower === 'high' || lower === 'cat i' || lower === 'cat 1') return 'high';
-    if (lower === 'low' || lower === 'cat iii' || lower === 'cat 3') return 'low';
-    return 'medium';
-  }
-
   // Extract STIG_DATA attributes from a VULN element into a map
   function extractStigDataMap(vuln) {
-    const map = {};
+    const map = Object.create(null);
     const stigDataEls = vuln.querySelectorAll('STIG_DATA');
     stigDataEls.forEach(function(sd) {
       const attr = childText(sd, 'VULN_ATTRIBUTE');
       const data = childText(sd, 'ATTRIBUTE_DATA');
-      if (attr) {
+      if (attr && (data || !(attr in map))) {
         map[attr] = data;
       }
     });
@@ -120,43 +101,58 @@ window.parseCKL = function(xmlString, fileName, stigIndex) {
     });
   }
 
-  const activeStigIndex = (typeof stigIndex === 'number' && stigIndex >= 0 && stigIndex < iStigs.length)
+  const parseAll = stigIndex === 'all';
+  const activeStigIndex = (!parseAll && typeof stigIndex === 'number' && stigIndex >= 0 && stigIndex < iStigs.length)
     ? stigIndex
     : 0;
 
-  // Parse only the selected iSTIG so rules from other STIGs are not mixed under one ShortName
-  const selectedIStig = iStigs[activeStigIndex];
+  // Parse only the selected iSTIG so rules from other STIGs are not mixed under one ShortName.
+  // When stigIndex === 'all' (used for reference checklist enrichment), collect rules from every iSTIG in one pass.
   const topInfo = stigList[activeStigIndex];
   const skippedStigNames = [];
-  for (let i = 0; i < stigList.length; i++) {
-    if (i !== activeStigIndex) {
-      skippedStigNames.push(stigList[i].name);
+  if (!parseAll) {
+    for (let i = 0; i < stigList.length; i++) {
+      if (i !== activeStigIndex) {
+        skippedStigNames.push(stigList[i].name);
+      }
     }
   }
 
-  const items = [];
-  const vulnEls = selectedIStig.querySelectorAll('VULN');
-  vulnEls.forEach(function(vuln) {
-    const sd = extractStigDataMap(vuln);
+  function extractVulnItems(iStig) {
+    const result = [];
+    const vulnEls = iStig.querySelectorAll('VULN');
+    vulnEls.forEach(function(vuln) {
+      const sd = extractStigDataMap(vuln);
 
-    const rawStatus = childText(vuln, 'STATUS');
-    const rawSeverity = sd['Severity'] || '';
+      const rawStatus = childText(vuln, 'STATUS');
+      const rawSeverity = sd['Severity'] || '';
 
-    items.push({
-      vulnId:         sd['Vuln_Num']      || '',
-      ruleId:         sd['Rule_ID']       || '',
-      stigId:         sd['STIG_ID']       || sd['Rule_Ver'] || '',
-      severity:       normalizeSeverity(rawSeverity),
-      title:          sd['Rule_Title']    || '',
-      description:    sd['Vuln_Discuss']  || '',
-      checkText:      sd['Check_Content'] || '',
-      fixText:        sd['Fix_Text']      || '',
-      findingDetails: childText(vuln, 'FINDING_DETAILS'),
-      status:         normalizeStatus(rawStatus),
-      comment:        childText(vuln, 'COMMENTS'),
-      selected:       false
+      result.push({
+        vulnId:         sd['Vuln_Num']      || '',
+        ruleId:         sd['Rule_ID']       || '',
+        stigId:         sd['STIG_ID']       || sd['Rule_Ver'] || '',
+        severity:       App.normalizeSeverity(rawSeverity),
+        title:          sd['Rule_Title']    || '',
+        description:    sd['Vuln_Discuss']  || '',
+        checkText:      sd['Check_Content'] || '',
+        fixText:        sd['Fix_Text']      || '',
+        findingDetails: childText(vuln, 'FINDING_DETAILS'),
+        status:         App.normalizeStatus(rawStatus),
+        comment:        childText(vuln, 'COMMENTS'),
+        selected:       false
+      });
     });
-  });
+    return result;
+  }
+
+  let items = [];
+  if (parseAll) {
+    for (let i = 0; i < iStigs.length; i++) {
+      items = items.concat(extractVulnItems(iStigs[i]));
+    }
+  } else {
+    items = extractVulnItems(iStigs[activeStigIndex]);
+  }
 
   return {
     stigName:            topInfo.name,

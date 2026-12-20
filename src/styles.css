@@ -1029,6 +1029,21 @@ input[type="checkbox"]:focus-visible {
   margin-bottom: 20px;
 }
 
+.modal-error {
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-nr);
+  border-radius: 6px;
+  background: rgba(255, 170, 0, 0.12);
+  color: var(--color-nr);
+  font-size: 12px;
+  text-align: center;
+}
+
+.modal-warning {
+  margin-top: -8px;
+}
+
 .modal-buttons {
   display: flex;
   gap: 8px;

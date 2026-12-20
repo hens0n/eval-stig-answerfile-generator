@@ -11,15 +11,21 @@ CHECKSUM_OUTPUT="$OUTPUT.sha256"
 mkdir -p "$DIST_DIR"
 
 TMP_OUTPUT="$(mktemp "$DIST_DIR/.eval-stig-answer.XXXXXX")"
+TMP_CHECKSUM="$(mktemp "$DIST_DIR/.eval-stig-sha.XXXXXX")"
+TMP_INPUT="$(mktemp "$DIST_DIR/.eval-stig-input.XXXXXX")"
 TMP_BODY="$(mktemp "$DIST_DIR/.eval-stig-body.XXXXXX")"
 TMP_BLOCK="$(mktemp "$DIST_DIR/.eval-stig-block.XXXXXX")"
 cleanup() {
-  rm -f "$TMP_OUTPUT" "$TMP_BODY" "$TMP_BLOCK"
+  rm -f "$TMP_OUTPUT" "$TMP_CHECKSUM" "$TMP_INPUT" "$TMP_BODY" "$TMP_BLOCK"
 }
 trap cleanup EXIT
 
 hash_block() {
   openssl dgst -sha256 -binary "$1" | openssl base64 -A
+}
+
+normalize_lf() {
+  tr -d '\r' < "$1"
 }
 
 echo "Building $OUTPUT..." >&2
@@ -30,6 +36,7 @@ JS_PATTERN='<script[[:space:]]+src="([^"]+)"'
 STYLE_HASHES=()
 SCRIPT_HASHES=()
 
+normalize_lf "$INPUT" > "$TMP_INPUT"
 : > "$TMP_BODY"
 
 while IFS= read -r line || [[ -n "$line" ]]; do
@@ -40,10 +47,14 @@ while IFS= read -r line || [[ -n "$line" ]]; do
       echo "Error: missing CSS file: $filepath" >&2
       exit 1
     fi
+    if grep -qiE '</style([[:space:]>/]|$)' "$filepath"; then
+      echo "Error: CSS file contains closing </style> tag: $filepath" >&2
+      exit 1
+    fi
     echo "  Inlining CSS: $filename" >&2
     {
       printf '\n'
-      cat "$filepath"
+      normalize_lf "$filepath"
       printf '\n'
     } > "$TMP_BLOCK"
     STYLE_HASHES+=("'sha256-$(hash_block "$TMP_BLOCK")'")
@@ -59,10 +70,14 @@ while IFS= read -r line || [[ -n "$line" ]]; do
       echo "Error: missing JS file: $filepath" >&2
       exit 1
     fi
+    if grep -qiE '</script([[:space:]>/]|$)' "$filepath"; then
+      echo "Error: JS file contains closing </script> tag: $filepath" >&2
+      exit 1
+    fi
     echo "  Inlining JS: $filename" >&2
     {
       printf '\n'
-      cat "$filepath"
+      normalize_lf "$filepath"
       printf '\n'
     } > "$TMP_BLOCK"
     SCRIPT_HASHES+=("'sha256-$(hash_block "$TMP_BLOCK")'")
@@ -74,7 +89,7 @@ while IFS= read -r line || [[ -n "$line" ]]; do
   else
     printf '%s\n' "$line" >> "$TMP_BODY"
   fi
-done < "$INPUT"
+done < "$TMP_INPUT"
 
 CSP="default-src 'none'; connect-src 'none'; img-src data:; font-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; style-src ${STYLE_HASHES[*]}; script-src ${SCRIPT_HASHES[*]}"
 
@@ -93,16 +108,24 @@ if [[ "$CSP_INJECTED" -ne 1 ]]; then
   exit 1
 fi
 
+chmod 0644 "$TMP_OUTPUT"
 mv "$TMP_OUTPUT" "$OUTPUT"
 
+OUTPUT_NAME="$(basename "$OUTPUT")"
 if command -v sha256sum >/dev/null 2>&1; then
-  (cd "$DIST_DIR" && sha256sum "$(basename "$OUTPUT")" > "$(basename "$CHECKSUM_OUTPUT")")
+  (cd "$DIST_DIR" && sha256sum "$OUTPUT_NAME") > "$TMP_CHECKSUM"
 elif command -v shasum >/dev/null 2>&1; then
-  (cd "$DIST_DIR" && shasum -a 256 "$(basename "$OUTPUT")" > "$(basename "$CHECKSUM_OUTPUT")")
+  (cd "$DIST_DIR" && shasum -a 256 "$OUTPUT_NAME") > "$TMP_CHECKSUM"
+elif command -v openssl >/dev/null 2>&1; then
+  HEX="$(openssl dgst -sha256 "$OUTPUT" | awk '{print $NF}')"
+  printf '%s  %s\n' "$HEX" "$OUTPUT_NAME" > "$TMP_CHECKSUM"
+else
+  echo "Error: no SHA-256 tool found (sha256sum, shasum, or openssl)" >&2
+  exit 1
 fi
+chmod 0644 "$TMP_CHECKSUM"
+mv "$TMP_CHECKSUM" "$CHECKSUM_OUTPUT"
 
 SIZE=$(wc -c < "$OUTPUT" | tr -d ' ')
 echo "Done. Output: $OUTPUT ($SIZE bytes)" >&2
-if [[ -f "$CHECKSUM_OUTPUT" ]]; then
-  echo "Checksum: $CHECKSUM_OUTPUT" >&2
-fi
+echo "Checksum: $CHECKSUM_OUTPUT" >&2

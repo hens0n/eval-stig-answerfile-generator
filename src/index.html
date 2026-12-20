@@ -227,6 +227,7 @@
             <option value="keep">Keep current</option>
             <option value="replace">Replace with text below</option>
             <option value="append">Append text below</option>
+            <option value="clear">Clear comment</option>
           </select>
         </div>
         <div id="bulk-comment-group" class="bulk-field" hidden>
@@ -234,6 +235,7 @@
           <textarea id="bulk-comment-text" class="detail-textarea" rows="3" placeholder="Enter comment to apply..."></textarea>
         </div>
       </div>
+      <div id="bulk-error" class="modal-error" role="alert" aria-live="polite" hidden></div>
       <div class="xml-modal-actions">
         <button id="btn-bulk-apply" class="btn-action btn-primary" type="button">Apply Changes</button>
         <button id="btn-bulk-cancel" class="btn-cancel" type="button">Cancel</button>
@@ -248,6 +250,7 @@
       <h3 id="xml-modal-title">Answer File XML</h3>
       <p id="xml-modal-hint" class="modal-hint">Save as: <strong id="xml-filename"></strong></p>
       <p class="modal-hint">Select All (Ctrl+A) and Copy (Ctrl+C), then paste into a text editor and save with the filename above</p>
+      <div id="xml-warning" class="modal-error modal-warning" role="alert" aria-live="polite" hidden></div>
       <textarea id="xml-output" class="xml-output-textarea" aria-label="Generated answer file XML" readonly></textarea>
       <div class="xml-modal-actions">
         <button id="btn-xml-copy" class="btn-action btn-copy" type="button">Copy to Clipboard</button>

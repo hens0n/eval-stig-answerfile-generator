@@ -1,6 +1,6 @@
 window.parseAnswerXML = function(xmlString, fileName) {
   var parser = new DOMParser();
-  var doc = parser.parseFromString(xmlString, 'application/xml');
+  var doc = parser.parseFromString(App.stripBom(xmlString), 'application/xml');
 
   var parseError = doc.querySelector('parsererror');
   if (parseError) {
@@ -10,15 +10,6 @@ window.parseAnswerXML = function(xmlString, fileName) {
   var root = doc.documentElement;
   if (!root || root.tagName !== 'STIGComments') {
     throw new Error('Not a valid Evaluate-STIG answer file (expected STIGComments root element)');
-  }
-
-  function normalizeStatus(raw) {
-    var s = (raw || '').toLowerCase().replace(/[\s_-]/g, '');
-    if (s === 'nf' || s === 'notafinding' || s === 'pass') return 'NotAFinding';
-    if (s === 'nr' || s === 'notreviewed' || s === 'notchecked' || !s) return 'Not_Reviewed';
-    if (s === 'na' || s === 'notapplicable') return 'Not_Applicable';
-    if (s === 'o' || s === 'open' || s === 'fail') return 'Open';
-    return raw;
   }
 
   function directChildText(parent, tagName) {
@@ -33,7 +24,7 @@ window.parseAnswerXML = function(xmlString, fileName) {
 
   function normalizeOptionalStatus(raw) {
     if (!raw) return '';
-    return normalizeStatus(raw);
+    return App.normalizeStatus(raw);
   }
 
   function parseAnswerNode(answerEl) {
@@ -115,8 +106,8 @@ window.parseAnswerXML = function(xmlString, fileName) {
       checkText:         '',
       fixText:           '',
       findingDetails:    '',
-      expectedStatus:    normalizeStatus(primaryAnswer.expectedStatus),
-      status:            normalizeStatus(primaryAnswer.validTrueStatus || primaryAnswer.expectedStatus),
+      expectedStatus:    primaryAnswer.expectedStatus,
+      status:            App.normalizeStatus(primaryAnswer.validTrueStatus || primaryAnswer.expectedStatus),
       comment:           primaryAnswer.validTrueComment,
       answerKeyName:     primaryKeyName,
       answerIndex:       primaryAnswer.index,

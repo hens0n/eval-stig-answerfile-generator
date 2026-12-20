@@ -29,11 +29,31 @@
   }
 
   function isItemOverride(item) {
-    return item.expectedStatus !== item.status;
+    return Boolean(item.expectedStatus) && item.expectedStatus !== item.status;
   }
 
   function isItemMissingComment(item) {
     return !String(item.comment || '').trim();
+  }
+
+  function stripBom(str) {
+    return typeof str === 'string' && str.charCodeAt(0) === 0xFEFF ? str.slice(1) : str;
+  }
+
+  function normalizeStatus(raw) {
+    var s = String(raw || '').toLowerCase().replace(/[\s_-]/g, '');
+    if (s === 'notafinding' || s === 'nf' || s === 'pass') return 'NotAFinding';
+    if (s === 'open' || s === 'o' || s === 'fail') return 'Open';
+    if (s === 'notapplicable' || s === 'na') return 'Not_Applicable';
+    if (s === 'notreviewed' || s === 'nr' || s === 'notchecked' || !s) return 'Not_Reviewed';
+    return String(raw);
+  }
+
+  function normalizeSeverity(raw) {
+    var s = String(raw || '').toLowerCase().replace(/[\s_-]/g, '');
+    if (s === 'high' || s === 'cati' || s === 'cat1') return 'high';
+    if (s === 'low' || s === 'catiii' || s === 'cat3') return 'low';
+    return 'medium';
   }
 
   function loadData(parsed) {
@@ -50,8 +70,8 @@
     state.rawSourceContent = state.stigList.length > 1 ? (parsed.rawSourceContent || '') : '';
     state.skippedStigNames = Array.isArray(parsed.skippedStigNames) ? parsed.skippedStigNames.slice() : [];
     state.items = (parsed.items || []).map(function (item, i) {
-      var expectedStatus = item.expectedStatus || item.status || 'Not_Reviewed';
       var status = item.status || 'Not_Reviewed';
+      var expectedStatus = item.expectedStatus !== undefined ? item.expectedStatus : status;
       var comment = item.comment || '';
       return {
         index: i,
@@ -293,6 +313,9 @@
     getSelectedItems: getSelectedItems,
     severityLabel: severityLabel,
     statusLabel: statusLabel,
-    statusBadgeClass: statusBadgeClass
+    statusBadgeClass: statusBadgeClass,
+    stripBom: stripBom,
+    normalizeStatus: normalizeStatus,
+    normalizeSeverity: normalizeSeverity
   };
 })();

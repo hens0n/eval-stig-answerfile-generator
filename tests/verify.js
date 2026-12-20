@@ -278,10 +278,103 @@ function runSuite() {
   assert.strictEqual(sandbox.App.state.filterQa, 'all');
   assert.strictEqual(sandbox.App.hasUnsavedChanges(), false);
 
-  // 10. Built artifact CSP hashes, static hardening, and checksum (when dist exists)
+  // 10. Shared normalizers, BOM stripping, malformed CKLB guards, blank ExpectedStatus, single-pass multi-STIG, filename polish
+  assert.strictEqual(sandbox.App.normalizeSeverity('cati'), 'high');
+  assert.strictEqual(sandbox.App.normalizeSeverity('CAT_1'), 'high');
+  assert.strictEqual(sandbox.App.normalizeSeverity('cat-iii'), 'low');
+  assert.strictEqual(sandbox.App.normalizeSeverity('cat3'), 'low');
+  assert.strictEqual(sandbox.App.normalizeSeverity('medium'), 'medium');
+  assert.strictEqual(sandbox.App.normalizeStatus('not_a_finding'), 'NotAFinding');
+  assert.strictEqual(sandbox.App.normalizeStatus('pass'), 'NotAFinding');
+  assert.strictEqual(sandbox.App.normalizeStatus('fail'), 'Open');
+  assert.strictEqual(sandbox.App.normalizeStatus('NA'), 'Not_Applicable');
+  assert.strictEqual(sandbox.App.normalizeStatus(''), 'Not_Reviewed');
+
+  // CKL BOM + blank duplicate STIG_DATA does not overwrite populated value + stigIndex='all' + CAT I normalization
+  const bomMultiCkl = '\uFEFF' + `<?xml version="1.0" encoding="UTF-8"?><CHECKLIST><STIGS>
+    <iSTIG>
+      <STIG_INFO><SI_DATA><SID_NAME>title</SID_NAME><SID_DATA>STIG A</SID_DATA></SI_DATA></STIG_INFO>
+      <VULN>
+        <STIG_DATA><VULN_ATTRIBUTE>Vuln_Num</VULN_ATTRIBUTE><ATTRIBUTE_DATA>V-100</ATTRIBUTE_DATA></STIG_DATA>
+        <STIG_DATA><VULN_ATTRIBUTE>Rule_Title</VULN_ATTRIBUTE><ATTRIBUTE_DATA>Original Title</ATTRIBUTE_DATA></STIG_DATA>
+        <STIG_DATA><VULN_ATTRIBUTE>Rule_Title</VULN_ATTRIBUTE><ATTRIBUTE_DATA></ATTRIBUTE_DATA></STIG_DATA>
+        <STIG_DATA><VULN_ATTRIBUTE>Severity</VULN_ATTRIBUTE><ATTRIBUTE_DATA>cat1</ATTRIBUTE_DATA></STIG_DATA>
+        <STATUS>Open</STATUS>
+      </VULN>
+    </iSTIG>
+    <iSTIG>
+      <STIG_INFO><SI_DATA><SID_NAME>title</SID_NAME><SID_DATA>STIG B</SID_DATA></SI_DATA></STIG_INFO>
+      <VULN>
+        <STIG_DATA><VULN_ATTRIBUTE>Vuln_Num</VULN_ATTRIBUTE><ATTRIBUTE_DATA>V-200</ATTRIBUTE_DATA></STIG_DATA>
+        <STIG_DATA><VULN_ATTRIBUTE>Severity</VULN_ATTRIBUTE><ATTRIBUTE_DATA>cat_iii</ATTRIBUTE_DATA></STIG_DATA>
+        <STATUS>NotAFinding</STATUS>
+      </VULN>
+    </iSTIG></STIGS></CHECKLIST>`;
+  const cklAll = sandbox.parseCKL(bomMultiCkl, 'bom.ckl', 'all');
+  assert.strictEqual(cklAll.items.length, 2);
+  assert.strictEqual(cklAll.items[0].title, 'Original Title');
+  assert.strictEqual(cklAll.items[0].severity, 'high');
+  assert.strictEqual(cklAll.items[1].severity, 'low');
+  assert.deepStrictEqual(Array.from(cklAll.skippedStigNames), []);
+
+  // CKLB BOM + malformed entry/rules/module.name guards + stigIndex='all'
+  const bomMultiCklb = '\uFEFF' + JSON.stringify({
+    stigs: [
+      { display_name: 'A', 'evaluate-stig': { module: { name: 12345 } }, rules: [{ group_id: 'V-A', status: 'nf' }] },
+      { display_name: 'B', rules: [{ group_id: 'V-B', status: 'o' }] }
+    ]
+  });
+  const cklbAll = sandbox.parseCKLB(bomMultiCklb, 'bom.cklb', 'all');
+  assert.strictEqual(cklbAll.items.length, 2);
+  assert.deepStrictEqual(Array.from(cklbAll.items.map((i) => i.vulnId)), ['V-A', 'V-B']);
+  assert.deepStrictEqual(Array.from(cklbAll.skippedStigNames), []);
+  assert.throws(() => sandbox.parseCKLB(JSON.stringify({ stigs: [null] }), 'null-entry.cklb'), /invalid STIG entry/);
+  assert.throws(() => sandbox.parseCKLB(JSON.stringify({ stigs: [{ rules: 'bad' }] }), 'bad-rules.cklb'), /expected array/);
+  assert.throws(() => sandbox.parseCKLB(JSON.stringify({ stigs: [{ rules: [null] }] }), 'null-rule.cklb'), /rule at index 0.*invalid/);
+
+  // Answer XML BOM + blank ExpectedStatus preserved without turning into NR
+  const blankExpectedXml = '\uFEFF' + `<?xml version="1.0" encoding="UTF-8"?>
+<STIGComments Name="BlankExp"><Vuln ID="V-55">
+  <AnswerKey Name="DEFAULT">
+    <Answer Index="1" ExpectedStatus="">
+      <ValidationCode></ValidationCode>
+      <ValidTrueStatus>NF</ValidTrueStatus>
+      <ValidTrueComment>Matches any scan status</ValidTrueComment>
+      <ValidFalseStatus></ValidFalseStatus>
+      <ValidFalseComment></ValidFalseComment>
+    </Answer>
+  </AnswerKey>
+</Vuln></STIGComments>`;
+  const parsedBlankExp = sandbox.parseAnswerXML(blankExpectedXml, 'Win10_AnswerFile.xml');
+  sandbox.App.loadData(parsedBlankExp);
+  assert.strictEqual(sandbox.App.state.items[0].expectedStatus, '');
+  assert.strictEqual(sandbox.App.state.items[0].status, 'NotAFinding');
+  assert.strictEqual(sandbox.App.isItemOverride(sandbox.App.state.items[0]), false);
+  assert(sandbox.generateAnswerXML().includes('ExpectedStatus=""'));
+
+  // Export filename deduplication and Windows reserved name protection
+  assert.strictEqual(sandbox.getExportFileName(), 'Win10_AnswerFile.xml');
+  sandbox.App.state.sourceFile = 'CON.ckl';
+  assert.strictEqual(sandbox.getExportFileName(), '_CON_AnswerFile.xml');
+  sandbox.App.state.sourceFile = 'nul.report.xml';
+  assert.strictEqual(sandbox.getExportFileName(), '_nul.report_AnswerFile.xml');
+
+  // 11. Built artifact CSP hashes, static hardening, permissions, LF endings, and checksum
+  const totalGroups = 11;
+  const requireDist = process.argv.includes('--require-dist');
   const distHtmlPath = path.join(rootDir, 'dist/eval-stig-answer.html');
   const distShaPath = distHtmlPath + '.sha256';
-  if (fs.existsSync(distHtmlPath)) {
+  let ranGroups = totalGroups - 1;
+  let skippedGroups = 0;
+
+  if (!fs.existsSync(distHtmlPath)) {
+    if (requireDist) {
+      throw new Error('Missing dist/eval-stig-answer.html (--require-dist was specified)');
+    }
+    console.log('SKIP: group 11 (dist/eval-stig-answer.html not found; run ./build.sh or .\\build.ps1)');
+    skippedGroups = 1;
+  } else {
+    ranGroups = totalGroups;
     const htmlBuf = fs.readFileSync(distHtmlPath);
     const htmlText = htmlBuf.toString('utf8');
     const cspMatch = htmlText.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/);
@@ -297,21 +390,37 @@ function runSuite() {
 
     const styles = Array.from(htmlText.matchAll(/<style>([\s\S]*?)<\/style>/g), (x) => x[1]);
     const scripts = Array.from(htmlText.matchAll(/<script>([\s\S]*?)<\/script>/g), (x) => x[1]);
+    assert.strictEqual(styles.length, (htmlText.match(/<style>/g) || []).length, 'Unbalanced <style> tags in dist');
+    assert.strictEqual(scripts.length, (htmlText.match(/<script>/g) || []).length, 'Unbalanced <script> tags in dist');
     assert.deepStrictEqual(extractHashes('style-src'), styles.map(shaB64));
     assert.deepStrictEqual(extractHashes('script-src'), scripts.map(shaB64));
+    assert(!htmlText.includes('\r'), 'Unexpected CR/CRLF line ending in dist/eval-stig-answer.html');
     assert(!/https?:\/\//.test(htmlText), 'Unexpected external URL in dist');
     assert(!/\sstyle=/.test(htmlText), 'Unexpected inline style attribute in dist');
     assert(!/\.style\./.test(htmlText), 'Unexpected .style. mutation in dist');
     assert(!/\son[a-z]+=/.test(htmlText), 'Unexpected inline event handler in dist');
 
+    if (process.platform !== 'win32') {
+      const mode = fs.statSync(distHtmlPath).mode & 0o777;
+      assert.strictEqual(mode & 0o444, 0o444, 'dist/eval-stig-answer.html must be readable (expected 0644, got 0' + mode.toString(8) + ')');
+    }
+
     if (fs.existsSync(distShaPath)) {
       const expectedHex = fs.readFileSync(distShaPath, 'utf8').trim().split(/\s+/)[0].toLowerCase();
       const actualHex = crypto.createHash('sha256').update(htmlBuf).digest('hex');
       assert.strictEqual(actualHex, expectedHex, 'dist/eval-stig-answer.html.sha256 mismatch');
+    } else if (requireDist) {
+      throw new Error('Missing dist/eval-stig-answer.html.sha256 (--require-dist was specified)');
+    } else {
+      console.log('SKIP: dist/eval-stig-answer.html.sha256 not found');
     }
   }
 
-  console.log('PASS: all 10 verification groups succeeded.');
+  if (skippedGroups > 0) {
+    console.log('PASS: ' + ranGroups + '/' + totalGroups + ' verification groups succeeded (' + skippedGroups + ' skipped).');
+  } else {
+    console.log('PASS: all ' + ranGroups + ' verification groups succeeded.');
+  }
 }
 
 runSuite();

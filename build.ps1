@@ -64,7 +64,11 @@ foreach ($line in $lines) {
       throw "Missing CSS file: $filepath"
     }
     Write-Host "  Inlining CSS: $filename"
-    $block = "`n" + (Read-NormalizedUtf8 $filepath) + "`n"
+    $cssContent = Read-NormalizedUtf8 $filepath
+    if ($cssContent -match '(?i)</style(?:\s|>|/|$)') {
+      throw "CSS file contains closing </style> tag: $filepath"
+    }
+    $block = "`n" + $cssContent + "`n"
     $hash = Get-Sha256Base64 ($utf8NoBom.GetBytes($block))
     $styleHashes.Add("'sha256-$hash'")
     $bodyLines.Add("<style>$block</style>")
@@ -75,7 +79,11 @@ foreach ($line in $lines) {
       throw "Missing JS file: $filepath"
     }
     Write-Host "  Inlining JS: $filename"
-    $block = "`n" + (Read-NormalizedUtf8 $filepath) + "`n"
+    $jsContent = Read-NormalizedUtf8 $filepath
+    if ($jsContent -match '(?i)</script(?:\s|>|/|$)') {
+      throw "JS file contains closing </script> tag: $filepath"
+    }
+    $block = "`n" + $jsContent + "`n"
     $hash = Get-Sha256Base64 ($utf8NoBom.GetBytes($block))
     $scriptHashes.Add("'sha256-$hash'")
     $bodyLines.Add("<script>$block</script>")

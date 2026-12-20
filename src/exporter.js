@@ -5,6 +5,10 @@ window.getExportFileName = function () {
   var sourceFileName = App.state.sourceFile || 'export';
   var baseName = sourceFileName.replace(/\.[^.]+$/, '');
   baseName = baseName.replace(/[<>:"/\\|?*\x00-\x1F]/g, '_').replace(/[\s.]+$/, '') || 'export';
+  baseName = baseName.replace(/_AnswerFile$/i, '') || 'export';
+  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i.test(baseName)) {
+    baseName = '_' + baseName;
+  }
   return baseName + '_AnswerFile.xml';
 };
 

@@ -51,14 +51,17 @@
   var btnShowXml = document.getElementById('btn-show-xml');
   var btnDownload = document.getElementById('btn-download');
   var bulkModal = document.getElementById('bulk-modal');
+  var bulkModalHint = document.getElementById('bulk-modal-hint');
   var bulkExpectedStatus = document.getElementById('bulk-expected-status');
   var bulkOverrideStatus = document.getElementById('bulk-override-status');
   var bulkCommentMode = document.getElementById('bulk-comment-mode');
   var bulkCommentGroup = document.getElementById('bulk-comment-group');
   var bulkCommentText = document.getElementById('bulk-comment-text');
+  var bulkError = document.getElementById('bulk-error');
   var btnBulkApply = document.getElementById('btn-bulk-apply');
   var btnBulkCancel = document.getElementById('btn-bulk-cancel');
   var xmlModal = document.getElementById('xml-modal');
+  var xmlWarning = document.getElementById('xml-warning');
   var xmlOutput = document.getElementById('xml-output');
   var btnXmlCopy = document.getElementById('btn-xml-copy');
   var btnXmlSelect = document.getElementById('btn-xml-select');
@@ -69,6 +72,8 @@
   var qaPills = document.querySelectorAll('[data-filter-qa]');
   var noticeTimer = null;
   var searchDebounceTimer = null;
+  var blurRefreshTimer = null;
+  var copyButtonState = Object.create(null);
   var lastFocusedBeforeBulkModal = null;
   var lastFocusedBeforeXmlModal = null;
 
@@ -98,7 +103,7 @@
   function formatSourceTypeLabel(sourceType) {
     if (sourceType === 'ckl') return 'CKL import';
     if (sourceType === 'cklb') return 'CKLB import';
-    if (sourceType === 'answer' || sourceType === 'answer-xml') return 'Answer XML';
+    if (sourceType === 'answer-xml') return 'Answer XML';
     return 'Source';
   }
 
@@ -227,6 +232,14 @@
     return '';
   }
 
+  function getExportShortNameWarning() {
+    var shortName = (App.state.stigShortName || '').trim();
+    if (!shortName || /\s/.test(shortName)) {
+      return getShortNameIssue();
+    }
+    return '';
+  }
+
   function updateShortNameState() {
     var value = stigShortname.value.trim();
     var issue = getShortNameIssue();
@@ -289,7 +302,7 @@
       metaRelease.textContent = '';
     }
 
-    var isAnswerXml = App.state.sourceType === 'answer' || App.state.sourceType === 'answer-xml';
+    var isAnswerXml = App.state.sourceType === 'answer-xml';
     btnLoadReference.hidden = !isAnswerXml;
     btnLoadReference.textContent = App.state.referenceFile ? 'Replace Reference CKL/CKLB' : 'Load Reference CKL/CKLB';
     if (App.state.referenceFile) {
@@ -535,7 +548,29 @@
     }
   }
 
+  function clearBlurRefreshTimer() {
+    if (blurRefreshTimer) {
+      clearTimeout(blurRefreshTimer);
+      blurRefreshTimer = null;
+    }
+  }
+
+  function resetCopyButtonFeedback() {
+    var ids = Object.keys(copyButtonState);
+    for (var i = 0; i < ids.length; i++) {
+      var entry = copyButtonState[ids[i]];
+      if (entry.timer) {
+        clearTimeout(entry.timer);
+      }
+      if (entry.button) {
+        entry.button.textContent = entry.originalLabel;
+      }
+    }
+    copyButtonState = Object.create(null);
+  }
+
   function refreshEditor() {
+    clearBlurRefreshTimer();
     syncActiveItemToFiltered();
     updateCounts();
     renderItemList();
@@ -548,6 +583,15 @@
     updateShortNameState();
   }
 
+  function syncLiveCommentUi(item) {
+    updateRowIndicators(item);
+    updateCounts();
+    syncSelectionControls();
+    updateSelectionSummary();
+    updateProgressSummary();
+    updateActionStates();
+  }
+
   function saveCurrentItem(options) {
     var item = getActiveItem();
     if (!item) {
@@ -555,19 +599,36 @@
     }
     var beforeSelected = item.selected;
     var beforeComment = item.comment;
+    var beforeModified = App.isItemModified(item);
+    var beforeMissingComment = App.isItemMissingComment(item);
     item.comment = detailComment.value;
     autoSelectIfModified(item);
+    var selectionChanged = item.selected !== beforeSelected;
+    var commentChanged = item.comment !== beforeComment;
+    var qaChanged = beforeModified !== App.isItemModified(item)
+      || beforeMissingComment !== App.isItemMissingComment(item);
+
     if (options && options.preserveFocus) {
-      if (item.selected !== beforeSelected || item.comment !== beforeComment) {
-        updateRowIndicators(item);
-        updateCounts();
-        syncSelectionControls();
-        updateSelectionSummary();
-        updateProgressSummary();
-        updateActionStates();
+      if (selectionChanged || commentChanged) {
+        syncLiveCommentUi(item);
       }
-    } else if (item.selected !== beforeSelected) {
+    } else if (options && options.onBlur) {
+      if (selectionChanged || commentChanged) {
+        syncLiveCommentUi(item);
+      }
+      var needsQaRefresh = selectionChanged
+        || (qaChanged && (App.state.filterQa === 'modified' || App.state.filterQa === 'no-comment'));
+      if (needsQaRefresh) {
+        clearBlurRefreshTimer();
+        blurRefreshTimer = setTimeout(function () {
+          blurRefreshTimer = null;
+          refreshEditor();
+        }, 0);
+      }
+    } else if (selectionChanged) {
       refreshEditor();
+    } else if (commentChanged) {
+      syncLiveCommentUi(item);
     }
   }
 
@@ -617,8 +678,18 @@
     }
   }
 
+  function setBulkError(message) {
+    bulkError.textContent = message || '';
+    bulkError.hidden = !message;
+  }
+
+  function clearBulkError() {
+    bulkError.textContent = '';
+    bulkError.hidden = true;
+  }
+
   function syncBulkCommentVisibility() {
-    var showText = bulkCommentMode.value !== 'keep';
+    var showText = bulkCommentMode.value === 'replace' || bulkCommentMode.value === 'append';
     bulkCommentGroup.hidden = !showText;
   }
 
@@ -631,7 +702,17 @@
     bulkOverrideStatus.value = '';
     bulkCommentMode.value = 'keep';
     bulkCommentText.value = '';
+    clearBulkError();
     syncBulkCommentVisibility();
+
+    var visibleSelected = countSelected(App.getFilteredItems());
+    var hiddenSelected = App.getSelectedCount().total - visibleSelected;
+    var hint = 'Apply changes to ' + visibleSelected + (visibleSelected === 1 ? ' selected visible item.' : ' selected visible items.');
+    if (hiddenSelected > 0) {
+      hint += ' ' + hiddenSelected + (hiddenSelected === 1 ? ' selected item hidden by filters will not be changed.' : ' selected items hidden by filters will not be changed.');
+    }
+    bulkModalHint.textContent = hint;
+
     lastFocusedBeforeBulkModal = document.activeElement;
     bulkModal.hidden = false;
     var focusable = getFocusableElements(bulkModal);
@@ -646,6 +727,7 @@
     }
     bulkModal.hidden = true;
     bulkCommentText.value = '';
+    clearBulkError();
     var target = lastFocusedBeforeBulkModal;
     lastFocusedBeforeBulkModal = null;
     if (shouldRestoreFocus !== false) {
@@ -657,6 +739,9 @@
     lastFocusedBeforeXmlModal = document.activeElement;
     xmlOutput.value = xml;
     document.getElementById('xml-filename').textContent = window.getExportFileName();
+    var shortNameWarning = getExportShortNameWarning();
+    xmlWarning.textContent = shortNameWarning;
+    xmlWarning.hidden = !shortNameWarning;
     xmlModal.hidden = false;
     xmlOutput.focus();
   }
@@ -667,6 +752,8 @@
     }
     xmlModal.hidden = true;
     xmlOutput.value = '';
+    xmlWarning.textContent = '';
+    xmlWarning.hidden = true;
     var target = lastFocusedBeforeXmlModal;
     lastFocusedBeforeXmlModal = null;
     if (shouldRestoreFocus !== false) {
@@ -675,6 +762,8 @@
   }
 
   function clearEditorDom() {
+    clearBlurRefreshTimer();
+    resetCopyButtonFeedback();
     stigNameEl.textContent = '';
     stigShortname.value = '';
     metaSource.textContent = '';
@@ -705,7 +794,15 @@
     detailFindingDetails.textContent = '';
     detailFindingSection.hidden = true;
     detailComment.value = '';
+    bulkExpectedStatus.value = '';
+    bulkOverrideStatus.value = '';
+    bulkCommentMode.value = 'keep';
+    bulkCommentText.value = '';
+    bulkModalHint.textContent = 'Apply changes to all selected items in the current filter.';
+    clearBulkError();
     xmlOutput.value = '';
+    xmlWarning.textContent = '';
+    xmlWarning.hidden = true;
     document.getElementById('xml-filename').textContent = '';
     selectAllCheckbox.checked = false;
     selectAllCheckbox.indeterminate = false;
@@ -763,14 +860,28 @@
   }
 
   function showCopyFeedback(button, success) {
-    var original = button.textContent;
+    var key = button.id || button.className;
+    var entry = copyButtonState[key];
+    if (!entry) {
+      entry = { button: button, originalLabel: button.textContent, timer: null };
+      copyButtonState[key] = entry;
+    }
+    if (entry.timer) {
+      clearTimeout(entry.timer);
+    }
     button.textContent = success ? 'Copied!' : 'Copy failed';
-    setTimeout(function () {
-      button.textContent = original;
+    entry.timer = setTimeout(function () {
+      entry.timer = null;
+      button.textContent = entry.originalLabel;
     }, 1800);
 
     if (success) {
-      showEditorNotice('XML copied to the clipboard.', 'success');
+      var shortNameWarning = getExportShortNameWarning();
+      if (shortNameWarning) {
+        showEditorNotice(shortNameWarning + '. XML copied to the clipboard.', 'warning');
+      } else {
+        showEditorNotice('XML copied to the clipboard.', 'success');
+      }
     } else {
       showEditorNotice('Clipboard copy failed. Use Show XML and Select All instead.', 'warning');
     }
@@ -890,7 +1001,7 @@
       return { parser: window.parseCKLB, sourceType: 'cklb' };
     }
     if (lower.endsWith('.xml')) {
-      return { parser: window.parseAnswerXML, sourceType: 'answer' };
+      return { parser: window.parseAnswerXML, sourceType: 'answer-xml' };
     }
     return null;
   }
@@ -1020,7 +1131,7 @@
 
   handleFileImport(fileInputCkl, window.parseCKL, 'ckl');
   handleFileImport(fileInputCklb, window.parseCKLB, 'cklb');
-  handleFileImport(fileInputAnswer, window.parseAnswerXML, 'answer');
+  handleFileImport(fileInputAnswer, window.parseAnswerXML, 'answer-xml');
 
   itemListEl.addEventListener('change', function (e) {
     if (!e.target.classList || !e.target.classList.contains('item-checkbox')) {
@@ -1109,14 +1220,8 @@
     reader.onload = function (e) {
       try {
         var text = e.target.result;
-        var first = parserFn(text, file.name, 0);
-        var allItems = first.items.slice();
-        var totalStigs = first.stigList ? first.stigList.length : 1;
-        for (var idx = 1; idx < totalStigs; idx++) {
-          var next = parserFn(text, file.name, idx);
-          allItems = allItems.concat(next.items);
-        }
-        var result = App.mergeReferenceChecklist(allItems, file.name);
+        var parsedRef = parserFn(text, file.name, 'all');
+        var result = App.mergeReferenceChecklist(parsedRef.items, file.name);
         refreshEditor();
         if (result.matched > 0) {
           showEditorNotice('Enriched ' + result.matched + ' of ' + result.total + ' answer entries from ' + file.name + '.', 'success');
@@ -1139,6 +1244,10 @@
       return;
     }
     importError.textContent = '';
+    fileInputCkl.value = '';
+    fileInputCklb.value = '';
+    fileInputAnswer.value = '';
+    fileInputReference.value = '';
     clearEditorNotice();
     closeBulkModal(false);
     closeXmlModal(false);
@@ -1286,7 +1395,13 @@
     refreshEditor();
   });
 
-  bulkCommentMode.addEventListener('change', syncBulkCommentVisibility);
+  bulkExpectedStatus.addEventListener('change', clearBulkError);
+  bulkOverrideStatus.addEventListener('change', clearBulkError);
+  bulkCommentMode.addEventListener('change', function () {
+    clearBulkError();
+    syncBulkCommentVisibility();
+  });
+  bulkCommentText.addEventListener('input', clearBulkError);
 
   btnBulkStatus.addEventListener('click', openBulkModal);
   btnBulkCancel.addEventListener('click', function () {
@@ -1303,18 +1418,32 @@
     var commentValue = bulkCommentText.value;
 
     if (!newExpected && !newOverride && commentMode === 'keep') {
-      showEditorNotice('Choose at least one field to update in Bulk Edit.', 'warning');
+      setBulkError('Choose at least one field to update.');
+      return;
+    }
+
+    if ((commentMode === 'replace' || commentMode === 'append') && !commentValue.trim()) {
+      setBulkError(commentMode === 'replace'
+        ? 'Enter comment text to replace with, or choose "Clear comment" to remove comments.'
+        : 'Enter comment text to append, or set Comment to "Keep current".');
+      bulkCommentText.focus();
       return;
     }
 
     saveCurrentItem();
     var filtered = App.getFilteredItems();
-    var updated = 0;
+    var selectedVisible = 0;
+    var changed = 0;
     for (var idx = 0; idx < filtered.length; idx++) {
       var item = filtered[idx];
       if (!item.selected) {
         continue;
       }
+      selectedVisible++;
+      var beforeExpected = item.expectedStatus;
+      var beforeStatus = item.status;
+      var beforeComment = item.comment;
+
       if (newExpected) {
         item.expectedStatus = newExpected;
       }
@@ -1323,15 +1452,28 @@
       }
       if (commentMode === 'replace') {
         item.comment = commentValue;
-      } else if (commentMode === 'append' && commentValue) {
+      } else if (commentMode === 'append') {
         item.comment = item.comment ? (item.comment + '\n' + commentValue) : commentValue;
+      } else if (commentMode === 'clear') {
+        item.comment = '';
       }
-      updated++;
+
+      if (item.expectedStatus !== beforeExpected
+          || item.status !== beforeStatus
+          || item.comment !== beforeComment) {
+        changed++;
+      }
     }
 
     closeBulkModal();
     refreshEditor();
-    showEditorNotice('Updated ' + updated + (updated === 1 ? ' selected visible item.' : ' selected visible items.'), 'success');
+    if (changed === 0) {
+      showEditorNotice('No selected visible items needed changes.', 'success');
+    } else if (changed < selectedVisible) {
+      showEditorNotice('Updated ' + changed + ' of ' + selectedVisible + ' selected visible items.', 'success');
+    } else {
+      showEditorNotice('Updated ' + changed + (changed === 1 ? ' selected visible item.' : ' selected visible items.'), 'success');
+    }
   });
 
   btnDownload.addEventListener('click', function () {
@@ -1347,10 +1489,10 @@
       showEditorNotice('Select at least one item before exporting.', 'warning');
       return;
     }
-    var shortNameIssue = getShortNameIssue();
+    var shortNameWarning = getExportShortNameWarning();
     var msg = 'Download triggered for ' + fileName + '. If blocked by browser policy, use Show XML.';
-    if (shortNameIssue && (!App.state.stigShortName || /\s/.test(App.state.stigShortName))) {
-      msg = shortNameIssue + '. ' + msg;
+    if (shortNameWarning) {
+      msg = shortNameWarning + '. ' + msg;
       showEditorNotice(msg, 'warning');
     } else {
       showEditorNotice(msg, 'success');
@@ -1372,6 +1514,10 @@
     }
 
     openXmlModal(xml);
+    var shortNameWarning = getExportShortNameWarning();
+    if (shortNameWarning) {
+      showEditorNotice(shortNameWarning + '.', 'warning');
+    }
   });
 
   btnXmlClose.addEventListener('click', function () {
@@ -1399,11 +1545,12 @@
     updateShortNameState();
   });
 
+  detailComment.addEventListener('focus', clearBlurRefreshTimer);
   detailComment.addEventListener('input', function () {
     saveCurrentItem({ preserveFocus: true });
   });
   detailComment.addEventListener('blur', function () {
-    saveCurrentItem();
+    saveCurrentItem({ onBlur: true });
   });
 
   document.addEventListener('keydown', function (e) {

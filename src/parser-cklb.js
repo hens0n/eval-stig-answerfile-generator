@@ -1,8 +1,8 @@
 window.parseCKLB = function(jsonString, fileName, stigIndex) {
-  // 1. Parse JSON, rethrow parse errors with context
+  // 1. Strip UTF-8 BOM and parse JSON, rethrow parse errors with context
   var data;
   try {
-    data = JSON.parse(jsonString);
+    data = JSON.parse(App.stripBom(jsonString));
   } catch (e) {
     throw new Error('CKLB parse error: ' + e.message);
   }
@@ -15,18 +15,21 @@ window.parseCKLB = function(jsonString, fileName, stigIndex) {
   // 3. Build STIG metadata list and select the requested entry
   var stigList = [];
   for (var i = 0; i < data.stigs.length; i++) {
-    var entry = data.stigs[i] || {};
+    var entry = data.stigs[i];
+    if (!entry || typeof entry !== 'object') {
+      throw new Error('CKLB contains an invalid STIG entry at index ' + i);
+    }
     var entryShortName = '';
     var entryShortNameSource = '';
     var entryEvalStig = entry['evaluate-stig'];
-    if (entryEvalStig && entryEvalStig.module && entryEvalStig.module.name) {
+    if (entryEvalStig && entryEvalStig.module && typeof entryEvalStig.module.name === 'string') {
       var entryMatch = entryEvalStig.module.name.match(/^Scan-(.+?)_Checks$/);
       if (entryMatch) {
         entryShortName = entryMatch[1];
         entryShortNameSource = 'evaluate-stig';
       }
     }
-    if (!entryShortName && entry.stig_id) {
+    if (!entryShortName && typeof entry.stig_id === 'string' && entry.stig_id) {
       entryShortName = entry.stig_id;
       entryShortNameSource = 'fallback';
     }
@@ -40,15 +43,17 @@ window.parseCKLB = function(jsonString, fileName, stigIndex) {
     });
   }
 
-  var activeStigIndex = (typeof stigIndex === 'number' && stigIndex >= 0 && stigIndex < data.stigs.length)
+  var parseAll = stigIndex === 'all';
+  var activeStigIndex = (!parseAll && typeof stigIndex === 'number' && stigIndex >= 0 && stigIndex < data.stigs.length)
     ? stigIndex
     : 0;
-  var stig = data.stigs[activeStigIndex];
   var activeMeta = stigList[activeStigIndex];
   var skippedStigNames = [];
-  for (var si = 0; si < stigList.length; si++) {
-    if (si !== activeStigIndex) {
-      skippedStigNames.push(stigList[si].name);
+  if (!parseAll) {
+    for (var si = 0; si < stigList.length; si++) {
+      if (si !== activeStigIndex) {
+        skippedStigNames.push(stigList[si].name);
+      }
     }
   }
 
@@ -58,43 +63,44 @@ window.parseCKLB = function(jsonString, fileName, stigIndex) {
   var stigShortName = activeMeta.shortName;
   var stigShortNameSource = activeMeta.shortNameSource;
 
-  // 5. Normalize status
-  function normalizeStatus(raw) {
-    // Strip underscores, spaces, and hyphens then compare lowercase
-    var s = (raw || '').toLowerCase().replace(/[\s_-]/g, '');
-    if (s === 'notafinding' || s === 'nf' || s === 'pass') return 'NotAFinding';
-    if (s === 'open' || s === 'o' || s === 'fail') return 'Open';
-    if (s === 'notapplicable' || s === 'na') return 'Not_Applicable';
-    if (s === 'notreviewed' || s === 'nr' || s === 'notchecked' || !s) return 'Not_Reviewed';
-    return raw;
+  // 5. Extract and normalize rules for one STIG entry
+  function extractRules(stigEntry, entryIndex) {
+    if (stigEntry.rules === undefined || stigEntry.rules === null) {
+      return [];
+    }
+    if (!Array.isArray(stigEntry.rules)) {
+      throw new Error('CKLB STIG entry at index ' + entryIndex + ' has invalid rules (expected array)');
+    }
+    return stigEntry.rules.map(function(rule, ruleIndex) {
+      if (!rule || typeof rule !== 'object') {
+        throw new Error('CKLB rule at index ' + ruleIndex + ' in STIG #' + (entryIndex + 1) + ' is invalid');
+      }
+      return {
+        vulnId:         rule.group_id    || rule.vuln_num         || '',
+        ruleId:         rule.rule_id                              || '',
+        stigId:         rule.stig_id || rule.rule_version || rule.group_id_src || '',
+        severity:       App.normalizeSeverity(rule.severity),
+        title:          rule.rule_title                           || '',
+        description:    rule.vuln_discuss || rule.discussion      || '',
+        checkText:      rule.check_content                        || '',
+        fixText:        rule.fix_text                             || '',
+        findingDetails: rule.finding_details                      || '',
+        status:         App.normalizeStatus(rule.status),
+        comment:        rule.comments                             || '',
+        selected:       false
+      };
+    });
   }
 
-  // Normalize severity
-  function normalizeSeverity(raw) {
-    var s = (raw || '').toLowerCase().replace(/[\s_]/g, '');
-    if (s === 'high' || s === 'cati' || s === 'cat1') return 'high';
-    if (s === 'low' || s === 'catiii' || s === 'cat3') return 'low';
-    return 'medium';
+  // 6. Build items array (single selected STIG, or all STIGs when stigIndex === 'all')
+  var items = [];
+  if (parseAll) {
+    for (var ai = 0; ai < data.stigs.length; ai++) {
+      items = items.concat(extractRules(data.stigs[ai], ai));
+    }
+  } else {
+    items = extractRules(data.stigs[activeStigIndex], activeStigIndex);
   }
-
-  // 6 & 7. Iterate rules and build items array
-  var rules = stig.rules || [];
-  var items = rules.map(function(rule) {
-    return {
-      vulnId:      rule.group_id    || rule.vuln_num         || '',
-      ruleId:      rule.rule_id                               || '',
-      stigId:         rule.stig_id || rule.rule_version || rule.group_id_src || '',
-      severity:    normalizeSeverity(rule.severity),
-      title:       rule.rule_title                            || '',
-      description: rule.vuln_discuss || rule.discussion       || '',
-      checkText:   rule.check_content                         || '',
-      fixText:     rule.fix_text                              || '',
-      findingDetails: rule.finding_details                    || '',
-      status:      normalizeStatus(rule.status),
-      comment:     rule.comments                              || '',
-      selected:    false
-    };
-  });
 
   return {
     stigName:            stigName,
