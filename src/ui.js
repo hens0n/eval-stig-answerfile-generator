@@ -243,8 +243,10 @@
   function updateShortNameState() {
     var value = stigShortname.value.trim();
     var issue = getShortNameIssue();
+    var isInvalid = !value || /\s/.test(value);
     stigShortname.classList.toggle('is-empty', !value);
     stigShortname.classList.toggle('is-warning', Boolean(value && issue));
+    stigShortname.setAttribute('aria-invalid', isInvalid ? 'true' : 'false');
     if (shortnameHint) {
       shortnameHint.textContent = issue || 'Verify with -ListSupportedProducts';
     }
@@ -430,7 +432,7 @@
     }
   }
 
-  function renderItemList() {
+  function renderItemList(options) {
     var focusedRowIndex = null;
     var focusedWasCheckbox = false;
     var activeEl = document.activeElement;
@@ -455,14 +457,23 @@
       return;
     }
 
+    var rovingRowIndex = filtered[0].index;
+    for (var ri = 0; ri < filtered.length; ri++) {
+      if (filtered[ri].index === App.state.activeItemIndex) {
+        rovingRowIndex = filtered[ri].index;
+        break;
+      }
+    }
+
     var fragment = document.createDocumentFragment();
     for (var i = 0; i < filtered.length; i++) {
       var item = filtered[i];
+      var isRovingTabStop = item.index === rovingRowIndex;
       var row = document.createElement('div');
       row.className = 'item-row';
       row.setAttribute('data-index', item.index);
       row.setAttribute('role', 'listitem');
-      row.setAttribute('tabindex', '0');
+      row.setAttribute('tabindex', isRovingTabStop ? '0' : '-1');
 
       if (item.index === App.state.activeItemIndex) {
         row.classList.add('active');
@@ -476,6 +487,7 @@
       checkbox.type = 'checkbox';
       checkbox.className = 'item-checkbox';
       checkbox.checked = item.selected;
+      checkbox.setAttribute('tabindex', isRovingTabStop ? '0' : '-1');
       checkbox.setAttribute('aria-label', 'Select ' + (item.vulnId || item.title || 'item'));
 
       var content = document.createElement('div');
@@ -515,8 +527,19 @@
 
     itemListEl.appendChild(fragment);
 
-    if (focusedRowIndex !== null) {
-      var restoredRow = itemListEl.querySelector('.item-row[data-index="' + focusedRowIndex + '"]');
+    var focusTargetIndex = null;
+    if (options && options.focusActiveRow && App.state.activeItemIndex >= 0) {
+      focusTargetIndex = String(App.state.activeItemIndex);
+      focusedWasCheckbox = false;
+    } else if (focusedRowIndex !== null) {
+      focusTargetIndex = focusedRowIndex;
+    }
+
+    if (focusTargetIndex !== null) {
+      var restoredRow = itemListEl.querySelector('.item-row[data-index="' + focusTargetIndex + '"]');
+      if (!restoredRow && App.state.activeItemIndex >= 0) {
+        restoredRow = itemListEl.querySelector('.item-row[data-index="' + App.state.activeItemIndex + '"]');
+      }
       if (restoredRow) {
         var restoreTarget = focusedWasCheckbox ? restoredRow.querySelector('.item-checkbox') : restoredRow;
         if (restoreTarget && typeof restoreTarget.focus === 'function') {
@@ -641,10 +664,10 @@
     }
   }
 
-  function selectItem(index) {
+  function selectItem(index, options) {
     saveCurrentItem();
     App.state.activeItemIndex = index;
-    renderItemList();
+    renderItemList(options);
     renderDetail();
   }
 
@@ -1169,7 +1192,7 @@
       return;
     }
     e.preventDefault();
-    selectItem(parseInt(row.getAttribute('data-index'), 10));
+    selectItem(parseInt(row.getAttribute('data-index'), 10), { focusActiveRow: true });
   });
 
   stigPicker.addEventListener('change', function () {
@@ -1332,6 +1355,30 @@
       App.state.searchQuery = value;
       refreshEditor();
     }, 120);
+  });
+
+  searchInput.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') {
+      return;
+    }
+    e.preventDefault();
+    if (searchDebounceTimer) {
+      clearTimeout(searchDebounceTimer);
+      searchDebounceTimer = null;
+    }
+    if (searchInput.value || App.state.searchQuery) {
+      searchInput.value = '';
+      App.state.searchQuery = '';
+      refreshEditor();
+      searchInput.focus();
+    } else {
+      var targetRow = itemListEl.querySelector('.item-row.active') || itemListEl.querySelector('.item-row');
+      if (targetRow && typeof targetRow.focus === 'function') {
+        targetRow.focus();
+      } else {
+        searchInput.blur();
+      }
+    }
   });
 
   btnClearSearch.addEventListener('click', function () {
@@ -1623,18 +1670,19 @@
       }
     }
 
+    var listHasFocus = Boolean(activeEl && itemListEl.contains(activeEl));
     var handled = false;
     if (e.key === 'ArrowDown' || e.key === 'j') {
       if (currentFilteredIndex + 1 < filtered.length) {
-        selectItem(filtered[currentFilteredIndex + 1].index);
+        selectItem(filtered[currentFilteredIndex + 1].index, { focusActiveRow: listHasFocus });
         handled = true;
       }
     } else if (e.key === 'ArrowUp' || e.key === 'k') {
       if (currentFilteredIndex > 0) {
-        selectItem(filtered[currentFilteredIndex - 1].index);
+        selectItem(filtered[currentFilteredIndex - 1].index, { focusActiveRow: listHasFocus });
         handled = true;
       } else if (currentFilteredIndex === -1) {
-        selectItem(filtered[0].index);
+        selectItem(filtered[0].index, { focusActiveRow: listHasFocus });
         handled = true;
       }
     } else if (e.key === ' ') {
